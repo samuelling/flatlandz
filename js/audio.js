@@ -34,12 +34,16 @@ export class Sound {
 
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.9; }
 
-  setDim(d) {
-    this.dim = d;
-    if (!this.ctx) return;
+  setDim(d) { this.setVd(d, true); }
+
+  // The drone follows the dimension continuously: at 2.5 the third voice is half in.
+  setVd(vd, force) {
+    this.dim = Math.max(1, Math.min(4, Math.round(vd)));
+    if (!this.ctx || (!force && Math.abs(vd - this.vd) < 0.004)) return;
+    this.vd = vd;
     const t = this.ctx.currentTime;
-    this.voices.forEach((v, i) => v.g.gain.setTargetAtTime(i < d ? v.vol : 0, t, 0.5));
-    this.beat.gain.setTargetAtTime(d >= 4 ? 0.022 : 0, t, 0.6);
+    this.voices.forEach((v, i) => v.g.gain.setTargetAtTime(v.vol * Math.max(0, Math.min(1, vd - i)), t, 0.25));
+    this.beat.gain.setTargetAtTime(0.022 * Math.max(0, Math.min(1, vd - 3)), t, 0.3);
   }
 
   tone(f0, f1, dur, vol, type = 'sine', delay = 0) {
@@ -80,11 +84,23 @@ export class Sound {
   enter() { this.tone(260, 430, 0.16, 0.045, 'sine'); }
   spine() { this.tone(1100, 700, 0.09, 0.03, 'square'); }
   heal() { this.tone(440, 660, 0.18, 0.05, 'sine'); this.tone(660, 880, 0.2, 0.04, 'sine', 0.12); }
-  shift(from, to) {
+  // A fold is long now, so its sound is a slow riser (or faller) that lasts the whole fold,
+  // over a low swell that peaks in the middle and a chord that lands at the end.
+  shift(from, to, dur = 6) {
     const up = to > from;
-    this.hiss(up ? 180 : 2600, up ? 2600 : 180, 1.3, 0.12, 1.4);
-    const base = [110, 164.81, 220, 277.18][to - 1];
-    this.tone(up ? base : base * 2, up ? base * 2 : base, 1.1, 0.08, 'sine', 0.1);
-    this.tone(base * 1.5, base * 1.5, 0.9, 0.04, 'triangle', 0.9);
+    this.hiss(up ? 140 : 3000, up ? 3000 : 140, dur * 0.95, 0.085, 1.6);
+    this.hiss(up ? 60 : 500, up ? 500 : 60, dur * 0.9, 0.07, 0.6, dur * 0.05);
+    const base = [110, 164.81, 220, 277.18][to - 1], start = [110, 164.81, 220, 277.18][from - 1];
+    this.tone(start, base, dur * 0.9, 0.07, 'sine', 0.05);
+    this.tone(start * 2, base * 2, dur * 0.9, 0.035, 'triangle', 0.05);
+    this.tone(55, 41, dur * 0.8, 0.12, 'sine', dur * 0.1);
+    this.tone(base * 1.5, base * 1.5, 1.4, 0.05, 'triangle', dur - 0.5);
+    this.tone(base * 2, base * 2, 1.6, 0.035, 'sine', dur - 0.4);
+  }
+  swell(lo, hi) {
+    const a = [110, 164.81, 220, 277.18][lo - 1], b = [110, 164.81, 220, 277.18][hi - 1];
+    this.tone(a, b, 4.5, 0.05, 'sine');
+    this.tone(b, a, 4.5, 0.035, 'triangle', 0.4);
+    this.hiss(200, 900, 4, 0.05, 1.2);
   }
 }

@@ -2,7 +2,7 @@
 // Game coordinates are (x east, y north, h up); a root group turns them into three's y-up space.
 import * as THREE from '../vendor/three.min.js';
 import { models } from './assets.js';
-import { clamp, lerp, smooth, rng, profile } from './util.js';
+import { clamp, lerp, smooth, rng, profile, TAU } from './util.js';
 import { ground, groundNormal, heightmap, HM_N, HM_HALF, props, propScale, ARENA, SEA, W_MAX } from './terrain.js';
 import { entScale } from './world.js';
 import { pageScale } from './page.js';
@@ -66,7 +66,7 @@ export class Paint {
       uLightDir: { value: LIGHT }, uLightTint: { value: new THREE.Vector3(1.1, 1.05, 0.9) },
       uShadowTint: { value: new THREE.Vector3(0.45, 0.5, 0.75) }, uSkyTint: { value: new THREE.Vector3(0.6, 0.8, 0.95) },
       uHaze: { value: new THREE.Vector3(0.8, 0.88, 0.9) }, uCamPos: { value: new THREE.Vector3() },
-      uFog: { value: 0.0085 }, uClipH: { value: 1e5 }, uTime: { value: 0 }, uPlayerW: { value: 0 },
+      uFog: { value: 0.0085 }, uFogOff: { value: 0 }, uClipH: { value: 1e5 }, uTime: { value: 0 }, uPlayerW: { value: 0 },
       uCast: { value: casters }, uHalf: { value: HM_HALF }, uPlayerPos: { value: new THREE.Vector3() }, uVeil: { value: 0 },
     };
 
@@ -354,7 +354,7 @@ export class Paint {
     this.rt = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
     this.postU = {
       tScene: { value: this.rt.texture }, uBrush: this.U.uBrush, uTexel: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() },
-      uWash: { value: 0 }, uPulse: { value: 0 }, uPaper: { value: new THREE.Vector3(PAPER.r, PAPER.g, PAPER.b) },
+      uWash: { value: 0 }, uPulse: { value: 0 }, uBulge: { value: 0 }, uPaper: { value: new THREE.Vector3(PAPER.r, PAPER.g, PAPER.b) },
     };
     this.postMats = [0, 2, 3].map((R) => new THREE.ShaderMaterial({ uniforms: this.postU, vertexShader: SH.POST_V, fragmentShader: SH.postF(R), depthTest: false, depthWrite: false }));
     this.postScene = new THREE.Scene();
@@ -362,6 +362,25 @@ export class Paint {
     this.postQuad.frustumCulled = false;
     this.postScene.add(this.postQuad);
     this.postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  }
+
+  buildSheet(pageCanvas) {
+    const t = (this.pageTex = new THREE.CanvasTexture(pageCanvas));
+    t.generateMipmaps = false;
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    this.sheetU = { uPage: { value: t }, uBrush: this.U.uBrush, uPaperA: { value: 1 }, uInkA: { value: 1 }, uTime: this.U.uTime,
+      uPaper: { value: new THREE.Vector3(PAPER.r, PAPER.g, PAPER.b) } };
+    const m = new THREE.ShaderMaterial({
+      uniforms: this.sheetU, vertexShader: SH.SHEET_V, fragmentShader: SH.SHEET_F, transparent: true, depthWrite: false,
+      // colour blends normally; alpha is driven toward zero under the sheet, which tells the
+      // paint pass to leave those pixels alone
+      blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+    });
+    this.sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
+    this.sheet.renderOrder = 3;
+    this.sheet.visible = false;
+    this.root.add(this.sheet);
   }
 
   resize(W, H, dpr) {
@@ -373,11 +392,9 @@ export class Paint {
     this.rt.setSize(rw, rh);
     this.postU.uTexel.value.set(1 / rw, 1 / rh);
     this.postU.uRes.value.set(W, H);
-    FOV = H > W ? 52 : 40;
-    this.camera.fov = FOV;
     this.camera.aspect = W / H;
     this.camera.updateProjectionMatrix();
-    this.sparkU.uPx.value = rh / (2 * Math.tan((FOV * Math.PI) / 360));
+    this.rtH = rh;
     this.dpr = dpr;
   }
 
@@ -390,21 +407,33 @@ export class Paint {
   // ------------------------------------------------------------ camera
   pose(S, vd) {
     const P = S.player, cam = this.camera;
-    const tau = smooth(0, 1, clamp(vd - 2, 0, 1));
-    const gam = smooth(0, 1, clamp(vd - 3, 0, 1));
-    const d2 = this.H / pageScale(this.W, this.H) / (2 * Math.tan((FOV * Math.PI) / 360));
+    const tau = clamp(vd - 2, 0, 1);              // position between Flatland and Spaceland
+    const gam = clamp(vd - 3, 0, 1);              // position between Spaceland and Hyperland
     const portrait = this.H > this.W;
-    const el = lerp(Math.PI / 2, (portrait ? 56 : 45) * Math.PI / 180, tau);
-    const d = lerp(d2, d2 * (portrait ? 0.7 : 0.78), tau) * (1 + 0.1 * gam);
-    const la = 2.2 * tau;
-    const tx = P.p[0] + Math.cos(P.aim) * la * 0.5, ty = P.p[1] + Math.sin(P.aim) * la * 0.5 + 1.2 * tau, th = P.p[2] - 0.6 * tau;
-    if (this.tgt === undefined || tau < 0.02) this.tgt = [tx, ty, th];
-    const k = tau < 0.02 ? 1 : 0.12;
+    const baseFov = portrait ? 52 : 40;
+    // Flatland is seen straight down through a very long lens, which is as good as no
+    // perspective at all. Depth arrives as the lens shortens and the camera swings down:
+    // a dolly zoom, with the craft held the same size throughout. Hyperland widens it again.
+    const swing = smooth(0.1, 1, tau), g4 = smooth(0, 1, gam);
+    FOV = lerp(6, baseFov, smooth(0.1, 0.92, tau)) + 9 * g4;
+    const tanH = Math.tan((FOV * Math.PI) / 360);
+    const page = this.H / pageScale(this.W, this.H);
+    const close = lerp(1, portrait ? 0.7 : 0.78, swing) * (1 + 0.14 * g4);
+    const d = (page / (2 * tanH)) * close;
+    const el = lerp(Math.PI / 2, ((portrait ? 56 : 45) * Math.PI) / 180, swing);
+    cam.fov = FOV; cam.near = Math.max(0.5, d * 0.03); cam.far = d + 700;
+    cam.updateProjectionMatrix();
+    const usual = (page / (2 * Math.tan((baseFov * Math.PI) / 360))) * (portrait ? 0.7 : 0.78);
+    this.U.uFogOff.value = Math.max(0, d - usual * 1.3);
+    this.sparkU.uPx.value = this.rtH / (2 * tanH);
+
+    const tx = P.p[0] + Math.cos(P.aim) * 1.1 * swing, ty = P.p[1] + Math.sin(P.aim) * 1.1 * swing + 1.2 * swing, th = P.p[2] - 0.6 * swing;
+    if (this.tgt === undefined || swing < 0.01) this.tgt = [tx, ty, th];
+    const k = swing < 0.01 ? 1 : 0.12;
     this.tgt[0] += (tx - this.tgt[0]) * k; this.tgt[1] += (ty - this.tgt[1]) * k; this.tgt[2] += (th - this.tgt[2]) * k;
-    if (tau < 0.999 && tau > 0.02) { this.tgt[0] = lerp(P.p[0], this.tgt[0], tau); this.tgt[1] = lerp(P.p[1], this.tgt[1], tau); this.tgt[2] = lerp(P.p[2], this.tgt[2], tau); }
+    const T = [lerp(tx, this.tgt[0], swing), lerp(ty, this.tgt[1], swing), lerp(th, this.tgt[2], swing)];
     const sh = S.shake * S.shake * 0.5;
     const sx = Math.sin(S.time * 91) * sh, sy = Math.cos(S.time * 77) * sh;
-    const T = this.tgt;
     cam.position.set(T[0] + sx, T[2] + d * Math.sin(el) + sy, -(T[1] - d * Math.cos(el)));
     cam.lookAt(T[0] + sx, T[2] + sy, -T[1]);
     cam.updateMatrixWorld();
@@ -424,27 +453,49 @@ export class Paint {
   }
 
   // ------------------------------------------------------------ frame
-  render(S, vd, dtReal) {
+  render(S, vd, dtReal, pageCanvas) {
     const P = S.player, U = this.U;
     const { tau, gam } = this.pose(S, vd);
     U.uTime.value += dtReal;
-    U.uPlayerW.value = P.p[3];
-    if (Math.abs(P.p[3] - this.shadowW) > 0.12) this.drawShadows(P.p[3]);
+    // While the fourth axis folds open or shut, the scene sweeps once along w and back,
+    // so you are shown what the new direction does before you are handed it.
+    let wv = P.p[3];
+    if (S.shift && Math.min(S.shift.from, S.shift.to) === 3) wv += 3.2 * Math.pow(Math.sin(Math.PI * gam), 1.5) * Math.sin(gam * TAU * 1.25);
+    wv = clamp(wv, -W_MAX - 1, W_MAX + 1);
+    U.uPlayerW.value = wv;
+    if (Math.abs(wv - this.shadowW) > 0.12) this.drawShadows(wv);
 
     // palette follows w: kata is a cool morning, ana a warm evening
-    const t = clamp(P.p[3] / W_MAX, -1, 1), a = t < 0 ? SKY.kata : SKY.ana, m = SKY.mid, q = Math.abs(t);
+    const t = clamp(wv / W_MAX, -1, 1), a = t < 0 ? SKY.kata : SKY.ana, m = SKY.mid, q = Math.abs(t);
     mix3(m.zen, a.zen, q, this.skyU.uZenith.value); mix3(m.hor, a.hor, q, this.skyU.uHorizon.value);
     mix3(m.cloud, a.cloud, q, this.skyU.uCloud.value); mix3(m.haze, a.haze, q, U.uHaze.value);
     mix3(m.light, a.light, q, U.uLightTint.value); mix3(m.shade, a.shade, q, U.uShadowTint.value); mix3(m.sky, a.sky, q, U.uSkyTint.value);
     this.sky.position.copy(this.camera.position);
 
-    // cutting the world open during the 2 <-> 3 fold
+    // Between two and three dimensions your slice has a thickness. The world is shaved
+    // off above it, and the cut faces show; the page lies in the scene as a sheet at
+    // the height of the slice and is eaten away as the slice thickens.
     const cutting = tau < 0.999;
-    U.uClipH.value = cutting ? P.p[2] + 0.02 + 70 * Math.pow(tau, 2.4) : 1e5;
-    this.cap.visible = cutting;
+    const thick = cutting ? 0.02 + (2.4 * tau) / Math.pow(1 - tau, 1.3) : 1e5;
+    U.uClipH.value = cutting ? P.p[2] + Math.min(thick, 300) : 1e5;
+    this.cap.visible = cutting && thick < 40;
     this.cap.position.z = U.uClipH.value - 0.03;
-    this.postU.uWash.value = cutting ? (1 - smooth(0, 0.55, tau)) * 0.8 : 0;
-    this.postU.uPulse.value = S.shift ? Math.sin(clamp(S.shift.t / S.shift.dur, 0, 1) * Math.PI) * 0.5 : 0;
+    this.postU.uWash.value = 0;
+    const fold = S.shift ? Math.sin(clamp(S.shift.t / S.shift.dur, 0, 1) * Math.PI) : 0;
+    this.postU.uPulse.value = fold * 0.35;
+    this.postU.uBulge.value = fold * (cutting ? smooth(0.1, 0.3, tau) : 1);
+    if (pageCanvas && !this.sheet) this.buildSheet(pageCanvas);
+    if (this.sheet) {
+      const paperA = 1 - smooth(0.1, 0.88, tau), inkA = 1 - smooth(0.6, 0.94, tau);
+      this.sheet.visible = cutting && !!pageCanvas && (paperA > 0.003 || inkA > 0.003);
+      if (this.sheet.visible) {
+        const sc = pageScale(this.W, this.H);
+        this.sheet.position.set(P.p[0], P.p[1], P.p[2] + 0.012);
+        this.sheet.scale.set(this.W / sc, this.H / sc, 1);
+        this.sheetU.uPaperA.value = paperA; this.sheetU.uInkA.value = inkA;
+        this.pageTex.needsUpdate = true;
+      }
+    }
 
     // player
     const blink = P.inv > 0 && Math.floor(S.time * 14) % 2 === 0 && !S.shift;
@@ -483,7 +534,7 @@ export class Paint {
         this.root.add(A.mesh); this.root.add(A.ghost);
         this.actors.set(e.id, A);
       }
-      const s = entScale(e, P.p[3]);
+      const s = entScale(e, wv);
       A.mesh.visible = s > 0.01;
       A.mesh.position.set(e.p[0], e.p[1], e.p[2]);
       A.mesh.quaternion.set(e.q[0], e.q[1], e.q[2], e.q[3]);
@@ -491,8 +542,9 @@ export class Paint {
       A.mesh.material.uniforms.uFlash.value = e.flash;
       if (s > 0.05) putShadow(e.p[0], e.p[1], e.p[2], s * 0.95, 0.7);
       // In 4D every body shows its full extent as a wash, tinted by which way along w it lies.
-      const dw = e.p[3] - P.p[3], k = 1 - s / e.R;
-      const ga = gam * k * clamp(1.15 - Math.abs(dw) / (e.Rw + 5), 0, 1);
+      // the reach of the washes along w grows as the fourth axis opens
+      const dw = e.p[3] - wv, k = 1 - s / e.R;
+      const ga = Math.pow(gam, 0.8) * k * clamp(1.15 - Math.abs(dw) / (e.Rw + 5 * gam + 0.01), 0, 1);
       A.ghost.visible = ga > 0.01;
       if (A.ghost.visible) {
         A.ghost.position.copy(A.mesh.position); A.ghost.quaternion.copy(A.mesh.quaternion); A.ghost.scale.setScalar(e.R);
@@ -523,7 +575,7 @@ export class Paint {
     pool('spine', S.spines, (m, s) => {
       m.position.set(s.p[0], s.p[1], s.p[2]);
       m.quaternion.set(s.q[0], s.q[1], s.q[2], s.q[3]);
-      m.scale.setScalar(s.R * Math.max(0.001, 1 - Math.abs(s.p[3] - P.p[3]) / s.Rw));
+      m.scale.setScalar(s.R * Math.max(0.001, 1 - Math.abs(s.p[3] - wv) / s.Rw));
     });
 
     // sparks

@@ -13,7 +13,7 @@ export class Hud {
     this.el = $('hud');
     this.plate = $('plate'); this.bannerEl = $('banner'); this.hintEl = $('hint'); this.warnEl = $('warn');
     this.scoreEl = $('score'); this.hull = $('hull'); this.rail = $('rail'); this.folds = $('folds');
-    this.boss = $('boss'); this.gauge = $('wgauge');
+    this.boss = $('boss'); this.gauge = $('wgauge'); this.mark = $('railMark');
     this.last = {};
     this.timers = {};
   }
@@ -62,6 +62,9 @@ export class Hud {
       document.body.classList.add('d' + d);
       for (const s of this.rail.querySelectorAll('span')) s.classList.toggle('on', +s.dataset.d === d);
     }
+    // the red mark slides along the rail, so 2.5 dimensions reads as 2.5
+    const mk = Math.round(S.vd * 200);
+    if (L.mk !== mk) { L.mk = mk; this.mark.style.transform = `translateX(${(this.rail.firstElementChild.offsetLeft + 1 + (S.vd - 1) * 16).toFixed(1)}px)`; }
     if (L.score !== S.score) { L.score = S.score; this.scoreEl.textContent = S.score.toLocaleString('en-US'); }
     if (L.hp !== P.hp) {
       L.hp = P.hp;

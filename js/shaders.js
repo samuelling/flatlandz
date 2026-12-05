@@ -6,7 +6,7 @@ export const COMMON_F = /* glsl */ `
 precision highp float;
 uniform sampler2D uBrush;
 uniform vec3 uLightDir, uLightTint, uShadowTint, uSkyTint, uHaze, uCamPos;
-uniform float uFog, uClipH, uTime;
+uniform float uFog, uFogOff, uClipH, uTime;
 varying vec3 vWorld, vNormal, vColor;
 varying float vAO, vEmit;
 
@@ -38,7 +38,7 @@ vec3 paintShade(vec3 albedo, vec3 N, float ao, float emit, float shadow) {
   float rim = pow(1.0 - max(dot(N, V), 0.0), 2.6) * smoothstep(-0.4, 0.5, N.y);
   c += uSkyTint * rim * 0.24;
   c = mix(c, albedo * 1.2 + vec3(0.16, 0.12, 0.04), emit);
-  float d = length(uCamPos - vWorld);
+  float d = max(0.0, length(uCamPos - vWorld) - uFogOff);
   c = mix(c, uHaze, 1.0 - exp(-d * uFog));
   return c;
 }
@@ -170,7 +170,7 @@ void main() {
   c = mix(c, foam, smoothstep(0.66, 0.74, b2.g) * 0.5);
   c *= mix(uShadowTint, uLightTint, 0.72);
   c = mix(c, uSkyTint, 0.22);
-  float d = length(uCamPos - vWorld);
+  float d = max(0.0, length(uCamPos - vWorld) - uFogOff);
   c = mix(c, uHaze, 1.0 - exp(-d * uFog * 1.4));
   gl_FragColor = vec4(c, 1.0);
 }`;
@@ -245,14 +245,18 @@ export const postF = (R) => /* glsl */ `
 precision highp float;
 uniform sampler2D tScene, uBrush;
 uniform vec2 uTexel, uRes;
-uniform float uWash, uPulse;
+uniform float uWash, uPulse, uBulge;
 uniform vec3 uPaper;
 varying vec2 vUv;
 #define R ${R}
 void main() {
   vec2 scr = vUv * uRes;
   vec3 br = texture2D(uBrush, scr / 620.0).rgb;
-  vec2 uv = vUv + (br.rg - 0.5) * uTexel * 2.2;
+  // the lens swells in the middle while the world folds
+  vec2 q0 = vUv - 0.5;
+  vec2 base = 0.5 + q0 * (1.0 - uBulge * 0.3 * (1.0 - 2.4 * dot(q0, q0)));
+  vec4 crisp = texture2D(tScene, base);
+  vec2 uv = base + (br.rg - 0.5) * uTexel * 2.2;
 #if R > 0
   vec3 m0 = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0), m3 = vec3(0.0);
   vec3 s0 = vec3(0.0), s1 = vec3(0.0), s2 = vec3(0.0), s3 = vec3(0.0);
@@ -275,6 +279,9 @@ void main() {
 #else
   vec3 col = texture2D(tScene, uv).rgb;
 #endif
+  col.r = mix(col.r, texture2D(tScene, 0.5 + (base - 0.5) * (1.0 + 0.014 * uBulge)).r, min(1.0, uBulge * 3.0) * 0.6);
+  // alpha marks the page sheet lying in the scene: ink stays ink, it is not painted over
+  col = mix(crisp.rgb, col, crisp.a);
   // a little saturation and the tooth of the canvas
   float l = dot(col, vec3(0.3, 0.59, 0.11));
   col = mix(vec3(l), col, 1.12);
@@ -284,4 +291,39 @@ void main() {
   col += uPulse * vec3(0.10, 0.08, 0.05);
   col = mix(col, uPaper, uWash);
   gl_FragColor = vec4(col, 1.0);
+}`;
+
+
+// The page as a sheet of paper lying in the painted world, at the height of your slice.
+// As the third axis opens the paper is eaten away in ragged patches anchored to the
+// ground; the ink outlives the paper, so for a while the outlines float on the bodies
+// they were cut from.
+export const SHEET_V = /* glsl */ `
+varying vec2 vUv; varying vec2 vG;
+void main() {
+  vUv = uv;
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vG = vec2(wp.x, -wp.z);
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+export const SHEET_F = /* glsl */ `
+precision highp float;
+uniform sampler2D uPage, uBrush;
+uniform float uPaperA, uInkA, uTime;
+uniform vec3 uPaper;
+varying vec2 vUv; varying vec2 vG;
+void main() {
+  vec4 t = texture2D(uPage, vUv);
+  float n = texture2D(uBrush, vG * 0.031 + vec2(uTime * 0.004, 0.0)).g * 0.62 + texture2D(uBrush, vG * 0.097 + 3.7).r * 0.38;
+  n = clamp((n - 0.5) * 2.4 + 0.5, 0.0, 1.0);
+  float th = mix(1.2, -0.2, uPaperA);
+  float pa = smoothstep(th - 0.04, th + 0.04, n);
+  float deckle = 1.0 - smoothstep(th + 0.04, th + 0.11, n);
+  vec3 paper = mix(uPaper, uPaper * vec3(0.80, 0.78, 0.72), deckle * step(uPaperA, 0.995));
+  vec3 col = mix(paper, t.rgb, t.a);
+  float ia = t.a * uInkA;
+  float a = max(pa, ia);
+  if (a < 0.01) discard;
+  col = mix(t.rgb, col, pa);
+  gl_FragColor = vec4(col, a);
 }`;

@@ -1,14 +1,18 @@
 // Lineland and Flatland, drawn as figures on a page.
 // Nothing here is a sprite. Every outline is a live cut through the same Blender
-// mesh the painted view renders: a plane at the player's height gives the 2D figure,
-// and a line through the player gives the 1D one.
+// mesh the painted view renders: a plane at the player's height gives the 2D figure.
+//
+// Lineland is not a separate drawing. It is that same figure seen through a slit:
+// the slice of the plane you inhabit has a width, and at one dimension the width
+// is nothing. Between one and two dimensions the slit simply opens, so a stroke on
+// the line grows into the outline it always was.
 import { clamp, lerp, smooth, TAU } from './util.js';
 import { models } from './assets.js';
 import { sliceMesh, cutLoops, loopsBounds } from './slice.js';
 import { ground, propsNear, propScale, ARENA } from './terrain.js';
-import { entScale, TYPES } from './world.js';
+import { entScale } from './world.js';
 
-const INK = '#16140f', GREY = '#8d897e', FAINT = '#c9c5b8', RED = '#a8261d', PAPER = '#fffff8';
+const INK = '#16140f', GREY = '#8d897e', FAINT = '#c9c5b8', RED = '#a8261d';
 const F = (px, style = '') => `${style} ${px}px ETBook, "Palatino Linotype", Palatino, Georgia, serif`;
 
 export const pageScale = (W, H) => clamp(Math.min(W, H) / 22, 13, 36);
@@ -19,7 +23,7 @@ export class Page {
     this.g = canvas.getContext('2d');
     this.W = 1; this.H = 1; this.dpr = 1;
     this.retina = { fore: [], aft: [] };
-    this.loops = []; this.iv = []; this.bb = [0, 0, 0, 0];
+    this.bb = [0, 0, 0, 0];
     this.near = [];
     this.cuts = [];
   }
@@ -46,17 +50,25 @@ export class Page {
     this.hatchFine = mk(3.5, '#b9b5a8', 0.5);
   }
 
-  draw(S, vd) {
+  // `furn` fades the figure's furniture (axes, labels, retina strip), leaving the outlines:
+  // used while the page is a sheet lying in the painted world.
+  draw(S, vd, furn = 1) {
     const g = this.g, W = this.W, H = this.H, dpr = this.dpr, P = S.player;
     const u = clamp(vd - 1, 0, 1);                 // 0 = Lineland, 1 = Flatland
     const S2 = pageScale(W, H), S1 = Math.min(S2, Math.max(8, W / 44));
-    const sc = lerp(S1, S2, u);
+    const sc = lerp(S1, S2, smooth(0, 1, u));
     const cx = W / 2, cy = H / 2, camx = P.p[0], camy = P.p[1];
     const X = (x) => cx + (x - camx) * sc;
-    const Y = (y) => cy - (y - camy) * sc * u;
+    const Y = (y) => cy - (y - camy) * sc;
     const ph = P.p[2], pw = P.p[3];
-    const hw = W / 2 / sc + 3, hh = Math.min(u > 0.03 ? H / 2 / (sc * u) + 3 : 30, 30);
-    const flat = u, line = 1 - u;
+    // Half-width of the slit, in pixels. It opens slowly at first and is past the
+    // edge of the page by about three quarters of the way to Flatland.
+    const Tpx = u >= 0.999 ? 1e6 : 4.5 + (H / 2) * 0.36 * (u / (1 - u));
+    const slit = Tpx < H / 2 + 12;
+    const hw = W / 2 / sc + 3, hh = Math.min(Tpx / sc + 0.3, H / 2 / sc + 3);
+    const lineK = 1 - smooth(0, 0.55, u);          // how much of the Lineland furniture remains
+    const inkK = (1 - u) * (1 - u);                // strokes on the line are solid ink; outlines are tinted
+    const flatK = smooth(0.72, 1, u) * furn;       // the axes and rug of the full figure
     const phone = W < 720;
     const mL = phone ? 30 : 46, mB = phone ? 118 : 46, mT = phone ? 150 : 138, mR = phone ? 12 : 22;
 
@@ -72,8 +84,7 @@ export class Page {
       if (Math.abs(px - camx) > hw + s || Math.abs(py - camy) > hh + s) return;
       const loops = sliceMesh(model, px, py, pz, q, s, ph, []);
       if (!loops.length) return;
-      const iv = line > 0.01 ? cutLoops(loops, camy, []) : [];
-      cuts.push({ loops, iv, style, ent });
+      cuts.push({ loops, iv: u < 0.6 ? cutLoops(loops, camy, []) : [], style, ent });
     };
     propsNear(camx, camy, Math.max(hw, hh) + 6, this.near);
     for (const p of this.near) {
@@ -91,153 +102,141 @@ export class Page {
       if (s > 0) addCut(models[e.T.model], e.p[0], e.p[1], e.p[2], e.q, s, 'enemy', e);
     }
     for (const sp of S.spines) addCut(models.spine, sp.p[0], sp.p[1], sp.p[2], sp.q, sp.R * Math.max(0, 1 - Math.abs(sp.p[3] - pw) / sp.Rw), 'spine');
-    const pl = { loops: sliceMesh(models.craft, P.p[0], P.p[1], ph, P.q, P.R, ph, []), iv: [], style: 'player' };
-    if (line > 0.01) pl.iv = cutLoops(pl.loops, camy, []);
+    const plLoops = sliceMesh(models.craft, P.p[0], P.p[1], ph, P.q, P.R, ph, []);
 
-    // ------------------------------------------------ ground that reaches the slice
-    if (flat > 0.03) this.terrain2D(g, X, Y, camx, camy, hw, hh, ph, flat, sc);
-    if (line > 0.03) this.terrain1D(g, X, cy, camx, camy, hw, ph, line);
+    // ------------------------------------------------ everything inside the slit
+    g.save();
+    if (slit) { g.beginPath(); g.rect(0, cy - Tpx, W, Tpx * 2); g.clip(); }
 
-    // edge of the surveyed region
-    if (flat > 0.03) {
-      g.save();
-      g.globalAlpha = flat;
-      g.strokeStyle = GREY; g.lineWidth = 0.7; g.setLineDash([2, 4]);
-      g.beginPath();
-      g.ellipse(X(0), Y(0), ARENA * sc, ARENA * sc * u, 0, 0, TAU);
-      g.stroke();
-      g.restore();
-    }
+    this.terrain2D(g, X, Y, camx, camy, hw, hh, ph);
 
-    // ------------------------------------------------ the 1D axis itself
-    if (line > 0.02) {
-      g.save();
-      g.globalAlpha = line;
-      g.strokeStyle = INK; g.lineWidth = 0.8;
-      g.beginPath(); g.moveTo(mL, cy + 0.5); g.lineTo(W - mR, cy + 0.5); g.stroke();
-      g.fillStyle = INK; g.font = F(11); g.textAlign = 'center'; g.textBaseline = 'top';
-      const x0 = Math.ceil((camx - hw) / 5) * 5;
-      for (let x = x0; x < camx + hw; x += 5) {
-        const sx = X(x);
-        if (sx < mL + 4 || sx > W - mR - 4) continue;
-        g.beginPath(); g.moveTo(sx, cy + 0.5); g.lineTo(sx, cy + 6); g.stroke();
-        g.fillText(String(x).replace('-', '−'), sx, cy + 9);
-      }
-      g.font = F(12, 'italic'); g.textAlign = 'right';
-      g.fillText('x', W - mR, cy + 9);
-      g.restore();
-    }
+    g.strokeStyle = GREY; g.lineWidth = 0.7; g.setLineDash([2, 4]);
+    g.beginPath(); g.arc(X(0), Y(0), ARENA * sc, 0, TAU); g.stroke();
+    g.setLineDash([]);
 
-    // ------------------------------------------------ outlines (Flatland)
     const tintOf = (c) => c.style === 'enemy' ? (c.ent.flash > 0.3 ? '#f2c9c2' : c.ent.T.tint)
       : c.style === 'canopy' ? '#eef0e2' : c.style === 'trunk' ? '#bdb8aa' : c.style === 'rock' ? '#e4e1d8' : c.style === 'spine' ? INK : '#fff';
-    if (flat > 0.02) {
-      g.save();
-      g.globalAlpha = flat;
-      for (const pass of ['canopy', 'rock', 'trunk', 'spine', 'enemy']) {
-        for (const c of cuts) {
-          if (c.style !== pass) continue;
-          g.beginPath();
-          for (const L of c.loops) {
-            g.moveTo(X(L[0]), Y(L[1]));
-            for (let i = 2; i < L.length; i += 2) g.lineTo(X(L[i]), Y(L[i + 1]));
-            g.closePath();
-          }
-          g.fillStyle = tintOf(c);
-          g.fill('evenodd');
-          if (pass === 'enemy' && c.ent.type === 'ring') { g.fillStyle = this.hatchFine; g.fill('evenodd'); }
-          g.strokeStyle = pass === 'canopy' ? '#9aa089' : INK;
-          g.lineWidth = pass === 'enemy' ? 1.1 : pass === 'canopy' ? 0.7 : 0.8;
-          g.stroke();
-        }
+    const path = (loops) => {
+      g.beginPath();
+      for (const L of loops) {
+        g.moveTo(X(L[0]), Y(L[1]));
+        for (let i = 2; i < L.length; i += 2) g.lineTo(X(L[i]), Y(L[i + 1]));
+        g.closePath();
       }
-      g.restore();
-    }
-
-    // ------------------------------------------------ intervals (Lineland)
-    if (line > 0.02) {
-      g.save();
-      g.globalAlpha = line;
+    };
+    for (const pass of ['canopy', 'rock', 'trunk', 'spine', 'enemy']) {
       for (const c of cuts) {
-        const hgt = c.style === 'enemy' ? 9 : c.style === 'spine' ? 5 : 7;
-        g.fillStyle = c.style === 'enemy' ? (c.ent.flash > 0.3 ? RED : INK) : c.style === 'spine' ? INK : GREY;
-        for (let i = 0; i < c.iv.length; i += 2) {
-          const a = X(c.iv[i]), b = X(c.iv[i + 1]);
-          g.fillRect(a, cy - hgt / 2, Math.max(1.2, b - a), hgt);
+        if (c.style !== pass) continue;
+        path(c.loops);
+        g.fillStyle = tintOf(c);
+        g.fill('evenodd');
+        if (pass === 'enemy' && c.ent.type === 'ring') { g.fillStyle = this.hatchFine; g.fill('evenodd'); }
+        if (inkK > 0.01) {
+          g.globalAlpha = inkK;
+          g.fillStyle = pass === 'enemy' ? (c.ent.flash > 0.3 ? RED : INK) : pass === 'spine' ? INK : GREY;
+          g.fill('evenodd');
+          g.globalAlpha = 1;
         }
+        g.strokeStyle = pass === 'canopy' ? '#9aa089' : INK;
+        g.lineWidth = pass === 'enemy' ? 1.1 : pass === 'canopy' ? 0.7 : 0.8;
+        g.stroke();
       }
-      g.restore();
     }
 
-    // ------------------------------------------------ shots, sparks
-    g.save();
+    // shots and sparks
     g.strokeStyle = RED; g.lineWidth = 1.6; g.lineCap = 'round';
     g.beginPath();
     for (const s of S.shots) {
-      const sx = X(s.p[0]), sy = Y(s.p[1]);
-      const l = 0.022;
-      g.moveTo(sx, sy);
-      g.lineTo(X(s.p[0] - s.v[0] * l), Y(s.p[1] - s.v[1] * l));
+      g.moveTo(X(s.p[0]), Y(s.p[1]));
+      g.lineTo(X(s.p[0] - s.v[0] * 0.022), Y(s.p[1] - s.v[1] * 0.022));
     }
     g.stroke();
+    g.lineCap = 'butt';
     for (const f of S.fx) {
       if (Math.abs(f.p[2] - ph) > 0.9 || Math.abs(f.p[3] - pw) > 0.9) continue;
-      if (line > 0.5 && Math.abs(f.p[1] - camy) > 0.6) continue;
       g.globalAlpha = clamp(f.life / f.max, 0, 1) * 0.9;
       g.fillStyle = f.col[0] > 0.9 && f.col[1] < 0.5 ? RED : INK;
-      const r = Math.max(0.6, f.size * sc * 0.16);
-      g.beginPath(); g.arc(X(f.p[0]), Y(f.p[1]), r, 0, TAU); g.fill();
+      g.beginPath(); g.arc(X(f.p[0]), Y(f.p[1]), Math.max(0.6, f.size * sc * 0.16), 0, TAU); g.fill();
     }
-    g.restore();
+    g.globalAlpha = 1;
 
-    // ------------------------------------------------ the player
+    // the player
     const blink = P.inv > 0 && Math.floor(S.time * 14) % 2 === 0 && !S.shift;
     if (P.alive && !blink) {
-      if (flat > 0.02) {
-        g.save();
-        g.globalAlpha = flat;
-        g.beginPath();
-        for (const L of pl.loops) {
-          g.moveTo(X(L[0]), Y(L[1]));
-          for (let i = 2; i < L.length; i += 2) g.lineTo(X(L[i]), Y(L[i + 1]));
-          g.closePath();
-        }
-        g.fillStyle = '#fbe9e4'; g.fill('evenodd');
-        g.strokeStyle = RED; g.lineWidth = 1.3; g.stroke();
-        // heading
+      path(plLoops);
+      g.fillStyle = '#fbe9e4'; g.fill('evenodd');
+      if (inkK > 0.01) { g.globalAlpha = inkK; g.fillStyle = RED; g.fill('evenodd'); g.globalAlpha = 1; }
+      g.strokeStyle = RED; g.lineWidth = 1.3; g.stroke();
+      if (u > 0.25) {
+        g.globalAlpha = smooth(0.25, 0.7, u);
         g.lineWidth = 0.6; g.setLineDash([1, 3]);
         g.beginPath();
         g.moveTo(X(P.p[0] + Math.cos(P.aim) * 1.4), Y(P.p[1] + Math.sin(P.aim) * 1.4));
         g.lineTo(X(P.p[0] + Math.cos(P.aim) * 6), Y(P.p[1] + Math.sin(P.aim) * 6));
         g.stroke();
-        g.restore();
+        g.setLineDash([]);
+        g.globalAlpha = 1;
       }
-      if (line > 0.02) {
-        g.save();
-        g.globalAlpha = line;
-        g.fillStyle = RED;
-        for (let i = 0; i < pl.iv.length; i += 2) g.fillRect(X(pl.iv[i]), cy - 5.5, Math.max(1.5, X(pl.iv[i + 1]) - X(pl.iv[i])), 11);
-        const dir = Math.cos(P.aim) >= 0 ? 1 : -1;
+    }
+    g.restore();
+
+    // ------------------------------------------------ the edges of the slit
+    if (slit) {
+      const fr = clamp(u * 9, 0, 1) * clamp((H / 2 + 12 - Tpx) / 60, 0, 1);
+      // the lower edge is Lineland's axis; as the slit opens both edges become frontiers
+      g.lineWidth = 0.8;
+      if (lineK > 0.01) {
+        g.globalAlpha = lineK;
+        g.strokeStyle = INK;
+        g.beginPath(); g.moveTo(mL, cy + Tpx + 0.5); g.lineTo(W - mR, cy + Tpx + 0.5); g.stroke();
+        g.fillStyle = INK; g.font = F(11); g.textAlign = 'center'; g.textBaseline = 'top';
+        const x0 = Math.ceil((camx - hw) / 5) * 5;
+        for (let x = x0; x < camx + hw; x += 5) {
+          const sx = X(x);
+          if (sx < mL + 4 || sx > W - mR - 4) continue;
+          g.beginPath(); g.moveTo(sx, cy + Tpx + 0.5); g.lineTo(sx, cy + Tpx + 6); g.stroke();
+          g.fillText(String(x).replace('-', '−'), sx, cy + Tpx + 9);
+        }
+        g.font = F(12, 'italic'); g.textAlign = 'right';
+        g.fillText('x', W - mR, cy + Tpx + 9);
+        if (P.alive && !blink) {
+          const dir = Math.cos(P.aim) >= 0 ? 1 : -1;
+          g.fillStyle = RED;
+          g.beginPath();
+          g.moveTo(cx + dir * (P.R * sc + 4), cy - 3.5); g.lineTo(cx + dir * (P.R * sc + 10), cy); g.lineTo(cx + dir * (P.R * sc + 4), cy + 3.5);
+          g.fill();
+        }
+        g.globalAlpha = 1;
+      }
+      if (fr > 0.01) {
+        g.globalAlpha = fr;
+        g.strokeStyle = RED; g.lineWidth = 0.7;
         g.beginPath();
-        g.moveTo(cx + dir * (P.R * sc + 4), cy - 3.5); g.lineTo(cx + dir * (P.R * sc + 10), cy); g.lineTo(cx + dir * (P.R * sc + 4), cy + 3.5);
-        g.fill();
-        g.restore();
+        g.moveTo(0, cy - Tpx - 0.5); g.lineTo(W, cy - Tpx - 0.5);
+        g.moveTo(0, cy + Tpx + 0.5); g.lineTo(W, cy + Tpx + 0.5);
+        g.stroke();
+        g.fillStyle = RED; g.font = F(11, 'italic'); g.textAlign = 'right'; g.textBaseline = 'bottom';
+        g.fillText(`your slice of the plane, ${((Tpx * 2) / sc).toFixed(1)} wide`, W - mR, cy - Tpx - 4);
+        g.globalAlpha = 1;
       }
     }
 
     // ------------------------------------------------ labels, drawn the way a figure is annotated
+    const yLo = camy - Tpx / sc, yHi = camy + Tpx / sc, lineLike = u < 0.5;
     const lab = [];
     for (const c of cuts) {
       if (c.style !== 'enemy') continue;
       const bb = loopsBounds(c.loops, this.bb);
+      if (bb[3] < yLo || bb[2] > yHi) continue;
       const e = c.ent;
-      let wid = bb[1] - bb[0];
-      if (line > 0.5) { if (!c.iv.length) continue; wid = c.iv[c.iv.length - 1] - c.iv[0]; }
+      let x0 = bb[0], x1 = bb[1], parts = c.loops.length;
+      if (lineLike && c.iv.length) { x0 = c.iv[0]; x1 = c.iv[c.iv.length - 1]; parts = c.iv.length / 2; }
       const d = Math.hypot(e.p[0] - P.p[0], (e.p[1] - P.p[1]) * u);
-      lab.push({ e, d, x0: line > 0.5 ? c.iv[0] : bb[0], x1: line > 0.5 ? c.iv[c.iv.length - 1] : bb[1], y1: bb[3], wid, parts: line > 0.5 ? c.iv.length / 2 : c.loops.length });
+      lab.push({ e, d, x0, x1, y1: Math.min(bb[3], yHi), wid: x1 - x0, parts });
     }
-    lab.sort((a, b) => a.d - b.d);
+    lab.sort((p, q) => p.d - q.d);
     g.save();
+    g.globalAlpha = furn;
     g.font = F(phone ? 11 : 12, 'italic');
     g.textBaseline = 'alphabetic';
     let n = 0;
@@ -247,8 +246,8 @@ export class Page {
       let txt = `${L.e.T.label}, ${L.wid.toFixed(1)} wide`;
       if (L.parts > 1 && L.e.type !== 'boss') txt = `${L.e.T.label} in ${L.parts} pieces`;
       if (note && note.t < 1.6) txt = note.text;
-      const sx = X((L.x0 + L.x1) / 2), top = line > 0.5 ? cy - 8 : Y(L.y1) - 3;
-      const ty = top - (line > 0.5 ? 12 + ((n - 1) % 3) * 13 : 9);
+      const sx = X((L.x0 + L.x1) / 2), top = Y(L.y1) - 3;
+      const ty = top - (lineLike ? 12 + ((n - 1) % 3) * 13 : 9);
       g.strokeStyle = GREY; g.lineWidth = 0.5;
       g.beginPath(); g.moveTo(sx, top); g.lineTo(sx, ty + 3); g.stroke();
       g.fillStyle = note && note.t < 1.6 ? RED : '#55524a';
@@ -258,9 +257,9 @@ export class Page {
     g.restore();
 
     // ------------------------------------------------ range-frame axes with a rug (Flatland)
-    if (flat > 0.5) {
+    if (flatK > 0.01) {
       g.save();
-      g.globalAlpha = smooth(0.5, 1, flat);
+      g.globalAlpha = flatK;
       const ax = H - mB, ay = mL;
       g.strokeStyle = INK; g.fillStyle = INK; g.lineWidth = 0.8;
       let xa = camx, xb = camx, ya = camy, yb = camy;
@@ -268,10 +267,9 @@ export class Page {
       xa = Math.floor(xa / 5) * 5; xb = Math.ceil(xb / 5) * 5; ya = Math.floor(ya / 5) * 5; yb = Math.ceil(yb / 5) * 5;
       if (xb - xa < 10) { xa -= 5; xb += 5; }
       if (yb - ya < 10) { ya -= 5; yb += 5; }
-      const cl = (v, a, b) => clamp(v, a, b);
       g.beginPath();
-      g.moveTo(cl(X(xa), mL, W - mR), ax); g.lineTo(cl(X(xb), mL, W - mR), ax);
-      g.moveTo(ay, cl(Y(yb), mT, H - mB)); g.lineTo(ay, cl(Y(ya), mT, H - mB));
+      g.moveTo(clamp(X(xa), mL, W - mR), ax); g.lineTo(clamp(X(xb), mL, W - mR), ax);
+      g.moveTo(ay, clamp(Y(yb), mT, H - mB)); g.lineTo(ay, clamp(Y(ya), mT, H - mB));
       g.stroke();
       g.font = F(11); g.textAlign = 'center'; g.textBaseline = 'top';
       for (let x = xa; x <= xb; x += 5) {
@@ -287,7 +285,6 @@ export class Page {
         g.beginPath(); g.moveTo(ay, sy); g.lineTo(ay - 4, sy); g.stroke();
         g.fillText(String(y).replace('-', '−'), ay - 6, sy);
       }
-      // rug: where each body falls on each axis
       g.lineWidth = 0.9;
       for (const L of lab) {
         const sx = X(L.e.p[0]), sy = Y(L.e.p[1]);
@@ -305,22 +302,21 @@ export class Page {
       g.restore();
     }
 
-    this.drawRetina(g, S, lab, u, mL, mR, mT, W, phone);
+    if (furn > 0.01) { g.globalAlpha = furn; this.drawRetina(g, S, lab, u, mL, mR, mT, W, phone, furn); g.globalAlpha = 1; }
   }
 
   // What an inhabitant actually sees: a Flatlander's eye is a line, a Linelander's is two points.
   // Nearer bodies print darker, which is how Abbott's Flatlanders judged distance through fog.
-  drawRetina(g, S, lab, u, mL, mR, mT, W, phone) {
+  drawRetina(g, S, lab, u, mL, mR, mT, W, phone, furn = 1) {
     const P = S.player, y = mT - 18;
     g.save();
     g.font = F(10); g.fillStyle = GREY; g.textBaseline = 'middle'; g.textAlign = 'left';
-    const x0 = mL + (phone ? 0 : 0), x1 = W - mR - (phone ? 0 : 0);
+    const x0 = mL, x1 = W - mR;
     if (u > 0.5) {
-      const a = smooth(0.5, 1, u);
-      g.globalAlpha = a;
+      const a = smooth(0.5, 1, u) * furn;
       const N = phone ? 90 : 180, w = (x1 - x0) / N;
       for (let i = 0; i < N; i++) {
-        const ang = P.aim + ((i + 0.5) / N - 0.5) * TAU * -1;
+        const ang = P.aim - ((i + 0.5) / N - 0.5) * TAU;
         const dx = Math.cos(ang), dy = Math.sin(ang);
         let best = 1e9;
         for (const L of lab) {
@@ -346,8 +342,8 @@ export class Page {
       g.fillText('aft', x0, y + 14);
       g.textAlign = 'center'; g.fillText('what a Flatlander sees: one line', (x0 + x1) / 2, y + 14);
       g.textAlign = 'right'; g.fillText('aft', x1, y + 14);
-    } else if (u < 0.5) {
-      const a = 1 - smooth(0, 0.5, u);
+    } else {
+      const a = (1 - smooth(0, 0.5, u)) * furn;
       g.globalAlpha = a;
       const dir = Math.cos(P.aim) >= 0 ? 1 : -1;
       let fore = 30, aft = 30;
@@ -385,7 +381,7 @@ export class Page {
     g.restore();
   }
 
-  terrain2D(g, X, Y, camx, camy, hw, hh, ph, alpha, sc) {
+  terrain2D(g, X, Y, camx, camy, hw, hh, ph) {
     const cell = 0.8;
     const i0 = Math.floor((camx - hw) / cell), i1 = Math.ceil((camx + hw) / cell);
     const j0 = Math.floor((camy - hh) / cell), j1 = Math.ceil((camy + hh) / cell);
@@ -402,7 +398,6 @@ export class Page {
       }
     if (!any) return;
     g.save();
-    g.globalAlpha = alpha;
     const levels = [ph];
     for (let l = ph + 1.5; l < top; l += 1.5) levels.push(l);
     const cxs = [0, 1, 1, 0], cys = [0, 0, 1, 1];
@@ -446,25 +441,6 @@ export class Page {
       g.strokeStyle = li === 0 ? '#4b483f' : '#aaa698';
       g.lineWidth = li === 0 ? 0.9 : 0.5;
       g.stroke();
-    }
-    g.restore();
-  }
-
-  terrain1D(g, X, cy, camx, camy, hw, ph, alpha) {
-    g.save();
-    g.globalAlpha = alpha;
-    const step = 0.2;
-    let start = null;
-    for (let x = camx - hw; x <= camx + hw + step; x += step) {
-      const inside = ground(x, camy) > ph && x < camx + hw;
-      if (inside && start === null) start = x;
-      if (!inside && start !== null) {
-        const a = X(start), b = X(x);
-        g.fillStyle = '#f1efe4'; g.fillRect(a, cy - 6, b - a, 12);
-        g.fillStyle = this.hatch; g.fillRect(a, cy - 6, b - a, 12);
-        g.strokeStyle = '#4b483f'; g.lineWidth = 0.8; g.strokeRect(a, cy - 6, b - a, 12);
-        start = null;
-      }
     }
     g.restore();
   }

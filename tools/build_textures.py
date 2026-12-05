@@ -48,12 +48,18 @@ def tile_noise(size, cells, seed):
 S = 512
 r = stroke_layer(S, 900, 70, 13, 1.6)
 g = stroke_layer(S, 260, 150, 30, 3.0)
+# Bristle grain: noise smeared along the stroke direction. Built from wrapped shifts so it
+# tiles, and so no corner of the tile is left empty (an earlier version rotated an image
+# and left dark triangles in the corners, which showed as faint facets across the frame).
 bristle = np.random.RandomState(3).rand(S, S).astype(np.float32)
-bimg = Image.fromarray((bristle * 255).astype(np.uint8))
-# streak the grain along the stroke direction
-bimg = bimg.resize((S, S // 6), Image.BILINEAR).resize((S, S), Image.BICUBIC).rotate(-28, resample=Image.BICUBIC)
-bimg = bimg.filter(ImageFilter.GaussianBlur(0.7))
-b = np.asarray(bimg, dtype=np.float32) / 255.0
+ang = math.radians(-28)
+b = np.zeros_like(bristle)
+wsum = 0.0
+for k in range(-14, 15):
+    wgt = math.exp(-(k / 7.0) ** 2)
+    b += wgt * np.roll(np.roll(bristle, int(round(k * math.cos(ang))), axis=1), int(round(k * math.sin(ang))), axis=0)
+    wsum += wgt
+b /= wsum
 
 
 def norm(a):

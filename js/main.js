@@ -1,7 +1,7 @@
 // Bulgeland: boot, loop, and the hand-off between the page views and the painted views.
 import { clamp, smooth } from './util.js';
 import { loadAssets, loadImage } from './assets.js';
-import { newState, update, requestShift, spawnEnemy } from './world.js';
+import { newState, update, requestShift, spawnEnemy, startTide, startEdge, forceVd } from './world.js';
 import { Page } from './page.js';
 import { Paint } from './paint.js';
 import { Input } from './input.js';
@@ -12,7 +12,7 @@ import { Director } from './director.js';
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), glc = $('gl'), pageEl = $('page');
 let page, paint, input, sound, hud, director, fig;
-let S = null, running = false, paused = false, last = 0, overTimer = 0, glShown = false;
+let S = null, running = false, paused = false, last = 0, overTimer = 0, glShown = false, pageDpr = 0;
 
 async function boot() {
   const fonts = document.fonts ? Promise.all([
@@ -45,13 +45,14 @@ async function boot() {
   window.__bulge = {
     get S() { return S; }, get paint() { return paint; }, get director() { return director; }, get input() { return input; },
     start, shift: (d) => requestShift(S, d, true), spawn: (t, o) => spawnEnemy(S, t, o),
-    setDim: (d) => { S.dim = d; S.vd = d; S.shift = null; },
+    setDim: (d) => forceVd(S, d), tide: (lo, hi, period, cycles) => startTide(S, lo, hi, period, cycles), edge: (other, hold, into) => startEdge(S, other, hold, into),
   };
 }
 
 function resize() {
   const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2.5);
-  page.resize(W, H, Math.min(dpr, 2));
+  pageDpr = Math.min(dpr, 2);
+  page.resize(W, H, pageDpr);
   if (paint) paint.resize(W, H, dpr);
 }
 
@@ -105,7 +106,7 @@ function frame(t) {
     }
     if (inp.foldUp && !requestShift(S, 1) && S.foldEnabled && !S.shift) hud.hint(S.dim === 4 ? 'There is no fifth view here.' : 'No fold charge yet.', 1500);
     if (inp.foldDown && !requestShift(S, -1) && S.foldEnabled && !S.shift) hud.hint(S.dim === 1 ? 'Nothing below a line.' : 'No fold charge yet.', 1500);
-    if (!paint && S.dim > 2) { S.dim = 2; S.vd = 2; }
+    if (!paint && S.vd > 2) forceVd(S, 2);
     director.update(dt);
     update(S, inp, dt);
     for (const ev of S.events) {
@@ -116,8 +117,8 @@ function frame(t) {
         case 'hurt': sound.hurt(); if (navigator.vibrate) navigator.vibrate(40); break;
         case 'enter': sound.enter(); break;
         case 'spine': sound.spine(); break;
-        case 'shift': sound.shift(ev.from, ev.to); break;
-        case 'arrive': sound.setDim(ev.dim); break;
+        case 'shift': sound.shift(ev.from, ev.to, ev.dur); break;
+        case 'tide': case 'edge': sound.swell(ev.lo, ev.hi); break;
         case 'dead': overTimer = 1.8; break;
       }
     }
@@ -130,23 +131,32 @@ function frame(t) {
         hud.over(S, director.won ? 'The Bulge is resolved; the survey ends' : 'The survey ends');
       }
     }
+    sound.setVd(S.vd);
     hud.frame(S);
   }
 
   // ------------------------------------------------ draw
+  // Up to two dimensions: the page. Above three: the painting. Between two and three the
+  // page is handed to the painter, who lays it in the scene as a sheet at your height.
   const vd = S.vd;
   if (vd <= 2.0001 || !paint) {
     if (glShown) { glc.style.visibility = 'hidden'; glShown = false; }
+    if (page.dpr !== pageDpr) page.resize(W, H, pageDpr);
     pageEl.style.opacity = 1; pageEl.style.display = '';
     page.draw(S, Math.min(vd, 2));
   } else {
     if (!glShown) { glc.style.visibility = 'visible'; glShown = true; }
-    paint.render(S, vd, dt);
-    const tau = clamp(vd - 2, 0, 1), a = 1 - smooth(0.04, 0.5, tau);
-    if (a > 0.004) {
-      pageEl.style.display = ''; pageEl.style.opacity = a;
-      page.draw(S, 2);
-    } else pageEl.style.display = 'none';
+    const tau = clamp(vd - 2, 0, 1), sheet = tau < 0.97;
+    if (sheet) {
+      // the sheet is a texture now, so it need not be drawn at full retina size
+      const d = Math.min(pageDpr, 1.5);
+      if (page.dpr !== d) page.resize(W, H, d);
+      page.draw(S, 2, 1 - smooth(0.1, 0.34, tau));
+    }
+    paint.render(S, vd, dt, sheet ? page.c : null);
+    const a = 1 - smooth(0.015, 0.08, tau);
+    if (a > 0.004) { pageEl.style.display = ''; pageEl.style.opacity = a; }
+    else pageEl.style.display = 'none';
   }
 }
 
