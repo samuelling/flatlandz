@@ -1,0 +1,83 @@
+// Small maths kit shared by every module.
+export const TAU = Math.PI * 2;
+export const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const smooth = (a, b, x) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+export const ease = (t) => t * t * (3 - 2 * t);
+
+export function rng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Tileable-enough 2D value noise.
+export function makeNoise(seed) {
+  const r = rng(seed);
+  const N = 256;
+  const g = new Float32Array(N * N);
+  for (let i = 0; i < g.length; i++) g[i] = r();
+  const at = (x, y) => g[((y & 255) << 8) | (x & 255)];
+  function n2(x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    let fx = x - xi, fy = y - yi;
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+    const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  }
+  function fbm(x, y, oct = 4) {
+    let v = 0, amp = 0.5, tot = 0;
+    for (let i = 0; i < oct; i++) {
+      v += amp * n2(x, y);
+      tot += amp;
+      amp *= 0.5;
+      x = x * 2.03 + 17.1;
+      y = y * 2.03 + 9.7;
+    }
+    return v / tot;
+  }
+  return { n2, fbm };
+}
+
+// Quaternions are [x, y, z, w].
+export function qAxis(ax, ay, az, ang, out = [0, 0, 0, 1]) {
+  const l = Math.hypot(ax, ay, az) || 1, s = Math.sin(ang / 2) / l;
+  out[0] = ax * s; out[1] = ay * s; out[2] = az * s; out[3] = Math.cos(ang / 2);
+  return out;
+}
+export function qMul(a, b, out = [0, 0, 0, 1]) {
+  const ax = a[0], ay = a[1], az = a[2], aw = a[3], bx = b[0], by = b[1], bz = b[2], bw = b[3];
+  out[0] = aw * bx + ax * bw + ay * bz - az * by;
+  out[1] = aw * by - ax * bz + ay * bw + az * bx;
+  out[2] = aw * bz + ax * by - ay * bx + az * bw;
+  out[3] = aw * bw - ax * bx - ay * by - az * bz;
+  return out;
+}
+export function qNorm(q) {
+  const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+  q[0] /= l; q[1] /= l; q[2] /= l; q[3] /= l;
+  return q;
+}
+// Row-major 3x3 rotation matrix from a quaternion.
+export function qMat(q, m) {
+  const x = q[0], y = q[1], z = q[2], w = q[3];
+  m[0] = 1 - 2 * (y * y + z * z); m[1] = 2 * (x * y - z * w); m[2] = 2 * (x * z + y * w);
+  m[3] = 2 * (x * y + z * w); m[4] = 1 - 2 * (x * x + z * z); m[5] = 2 * (y * z - x * w);
+  m[6] = 2 * (x * z - y * w); m[7] = 2 * (y * z + x * w); m[8] = 1 - 2 * (x * x + y * y);
+  return m;
+}
+
+// How much of a 4D body of half-width Rw reaches a slice that sits dw away from its centre.
+// This is exactly how a sphere's cross-section shrinks as the cutting plane leaves its middle.
+export const profile = (dw, Rw) => {
+  const t = dw / Rw;
+  return t * t >= 1 ? 0 : Math.sqrt(1 - t * t);
+};
