@@ -2,7 +2,7 @@
 // still: a plate spent riding the edge between two views, a plate of slow tides between
 // them, the Bulge, and endless appendices in which the world folds, rides and breathes
 // on its own schedule.
-import { spawnEnemy, requestShift, startTide, startEdge, NAMES } from './world.js';
+import { spawnEnemy, requestShift, startTide, startEdge, setView, NAMES } from './world.js';
 
 const PLATES = [
   { dim: 1, no: 'Plate I', name: 'Lineland', sub: 'One axis. Everything you meet is a stretch of the line.',
@@ -25,8 +25,12 @@ const PLATES = [
     keys: 'Nothing new to press. Watch the slice thicken and thin.', touch: 'Nothing new to press. Watch the slice thicken and thin.',
     ride: { kind: 'tide', lo: 2, hi: 3, period: 22 },
     wave: [['ring', 2.4], ['glome', 2.2], ['urchin', 2.2], ['shard', 1.8], ['ring', 2.2], ['glome', 1.6], ['shard', 1.6], ['urchin', 2.2], ['glome', 1.6], ['ring', 2.0], ['shard', 1.4], ['glome', 1.6], ['urchin', 2.0], ['ring', 1.6]] },
-  { no: 'Plate VII', name: 'The Bulge', sub: 'It is one body. Each fold of the world shows you another cut of it.',
-    keys: 'Z folds down a dimension, X folds up. Each fold spends a charge.', touch: 'The fold buttons spend a charge.', boss: true },
+  { dim: 3, no: 'Plate VII', name: 'The Eye', sub: 'See as an inhabitant sees. In Spaceland that is a picture. As the tide ebbs to Flatland it thins to a single line.',
+    keys: 'W S forward and back, A D strafe. The mouse or the arrow keys turn you. V steps outside.', touch: 'Left thumb moves, right thumb turns and fires. The eye button steps outside.',
+    eye: true, ride: { kind: 'tide', lo: 2, hi: 3, period: 34 },
+    wave: [['glome', 4.0], ['ring', 2.6], ['glome', 2.2], ['urchin', 2.6], ['shard', 2.0], ['ring', 2.2], ['glome', 1.8], ['shard', 1.8], ['urchin', 2.4], ['ring', 2.0], ['glome', 1.6], ['shard', 1.6]] },
+  { no: 'Plate VIII', name: 'The Bulge', sub: 'It is one body. Each fold of the world shows you another cut of it.',
+    keys: 'Z folds down a dimension, X folds up (each spends a charge). V steps in and out of the craft.', touch: 'The fold buttons spend a charge. The eye button steps in and out of the craft.', boss: true },
 ];
 
 export class Director {
@@ -57,6 +61,9 @@ export class Director {
     if (p.keys) setTimeout(() => hud.hint(this.isTouch() ? p.touch : p.keys, 9000), 2800);
     this.gap = 2.4;
     this.ride = p.ride || null;
+    // a plate seen from the inside puts you there, and the one after it lets you back out
+    if (p.eye) setView(S, true); else if (this.wasEye) setView(S, false);
+    this.wasEye = !!p.eye;
     if (p.boss) {
       S.foldEnabled = true;
       S.fold = Math.max(S.fold, 1);
@@ -81,10 +88,11 @@ export class Director {
     const S = this.S, d = S.dim, r = Math.random();
     const step = d === 4 ? -1 : d === 1 ? 1 : Math.random() < 0.5 ? -1 : 1;
     const lo = Math.min(d, d + step), hi = Math.max(d, d + step);
-    if (r < 0.34) return { kind: 'fold', step, text: `the world folds to ${NAMES[d + step]}` };
-    if (r < 0.62) return { kind: 'edge', other: d + step, text: `the world slides to the edge between ${NAMES[lo]} and ${NAMES[hi]}` };
-    if (r < 0.86) return { kind: 'tide', lo, hi, text: `a tide rises between ${NAMES[lo]} and ${NAMES[hi]}` };
-    return { kind: 'grand', text: 'a long tide rises through every dimension' };
+    if (r < 0.28) return { kind: 'fold', step, text: `the world folds to ${NAMES[d + step]}` };
+    if (r < 0.50) return { kind: 'edge', other: d + step, text: `the world slides to the edge between ${NAMES[lo]} and ${NAMES[hi]}` };
+    if (r < 0.70) return { kind: 'tide', lo, hi, text: `a tide rises between ${NAMES[lo]} and ${NAMES[hi]}` };
+    if (r < 0.80 || S.fpTarget) return { kind: 'grand', text: 'a long tide rises through every dimension' };
+    return { kind: 'eye', text: 'the view drops into the craft for a while' };
   }
 
   enact(plan) {
@@ -92,6 +100,7 @@ export class Director {
     if (plan.kind === 'fold') requestShift(S, plan.step, true);
     else if (plan.kind === 'edge') startEdge(S, plan.other, 16 + Math.random() * 8, Math.random() < 0.5 ? S.dim : plan.other);
     else if (plan.kind === 'tide') startTide(S, plan.lo, plan.hi, 20, 1.5);
+    else if (plan.kind === 'eye') { setView(S, true); this.eyeUntil = S.time + 24 + Math.random() * 10; }
     else startTide(S, 1, 4, 56, 1);
   }
 
@@ -105,6 +114,11 @@ export class Director {
       this.wait -= dt;
       if (this.wait <= 0) this.open();
       return;
+    }
+    // a visit to the inside that the world arranged ends by itself; one the player chose does not
+    if (this.eyeUntil) {
+      if (!S.fpTarget) this.eyeUntil = 0;
+      else if (S.time > this.eyeUntil) { setView(S, false); this.eyeUntil = 0; }
     }
     if (this.mode === 'idle') return;
     const moving = S.shift || S.drift;

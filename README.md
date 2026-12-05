@@ -50,6 +50,26 @@ What each fold looks like:
 * **3D to 4D.** The lens widens, the scene sweeps once along w and back so the forest
   swells and the light turns, and the washes of bodies beside you along w fade in.
 
+## From the inside
+
+The view can also drop into the craft (V, or the eye button; the world does it by itself
+now and then). What you get is what an inhabitant of that dimension would get:
+
+* **3D and 4D.** A painted first-person picture.
+* **2D.** One line. Each column is a ray cast across the plane into the live
+  cross-sections, printed darker the nearer the hit, which is how Abbott's Flatlanders
+  read distance through fog. The plan shrinks to an inset underneath.
+* **1D.** One point. The field of view closes as the second axis closes, until every
+  column is the same ray.
+
+Between two and three dimensions the painted picture is shown in a band and every row is
+drawn toward the horizon row, so the picture thins continuously into the Flatlander's
+line. The eye sits at the exact height of the slice, which makes the middle row of the
+3D picture precisely that line.
+
+Inside, the stick is forward, back and strafe, and the mouse, arrow keys or right thumb
+turn your heading. Red marks at the screen edges point to bodies beside or behind you.
+
 ## The run
 
 1. **Plate I, Lineland.** One axis.
@@ -58,10 +78,11 @@ What each fold looks like:
 4. **Plate IV, Hyperland.** That world is a cut through something larger.
 5. **Plate V, The Edge.** Two and a half dimensions, held.
 6. **Plate VI, Tides.** The world breathes between the page and the painting.
-7. **Plate VII, The Bulge.** One large body, met through every fold. The dimension now
+7. **Plate VII, The Eye.** First person, on a tide between the painting and the line.
+8. **Plate VIII, The Bulge.** One large body, met through every fold. The dimension now
    moves on its own (folds, edges, tides), and you can fold it yourself by spending
    charges earned from kills.
-8. **Appendices.** Endless, harder each time.
+9. **Appendices.** Endless, harder each time.
 
 ## Controls
 
@@ -72,6 +93,7 @@ What each fold looks like:
 | Height (3D, 4D) | Space, Shift | ▲ ▼ |
 | Slide along w (4D) | Q, E | kata, ana |
 | Fold a dimension | Z down, X up | fold −, fold + |
+| Step into the craft's eye | V | eye |
 | Pause, sound | P, M | pause, sound |
 
 ## Look

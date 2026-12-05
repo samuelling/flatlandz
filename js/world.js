@@ -39,6 +39,7 @@ export function newState() {
     enemies: [], shots: [], spines: [], fx: [], notes: [], events: [],
     score: 0, kills: [0, 0, 0, 0, 0], timeIn: [0, 0, 0, 0, 0], shotsFired: 0,
     fold: 0, foldEnabled: false, shake: 0, nextId: 1,
+    fp: 0, fpTarget: 0,          // 0 = the view from outside the slice, 1 = the inhabitant's own eye
   };
 }
 
@@ -207,6 +208,15 @@ function finishShift(S) {
   S.events.push({ type: 'arrive', dim: S.dim });
 }
 
+// Move the view between the outside and the craft's own eye. It travels slowly.
+export function setView(S, firstPerson) {
+  const t = firstPerson ? 1 : 0;
+  if (t === S.fpTarget) return false;
+  S.fpTarget = t;
+  S.events.push({ type: 'view', fp: t });
+  return true;
+}
+
 // ------------------------------------------------------------------ player
 const _near = [];
 const _qt = [0, 0, 0, 1];
@@ -220,7 +230,16 @@ function blocked(S, x, y, h, w) {
 
 function updatePlayer(S, inp, dt) {
   const P = S.player, a = S.a;
-  let mx = inp.mx, my = inp.my * a[1];
+  const eye = S.fp > 0.5;
+  let mx = inp.mx, my = inp.my;
+  if (eye) {
+    // From the inside, the stick is forward/back and strafe, and you turn your heading.
+    P.aimRaw -= (inp.turn || 0) * 2.3 * dt;
+    const c = Math.cos(P.aim), s = Math.sin(P.aim);
+    mx = inp.my * c + inp.mx * s;
+    my = inp.my * s - inp.mx * c;
+  }
+  my *= a[1];
   const l = Math.hypot(mx, my);
   if (l > 1) { mx /= l; my /= l; }
   const k = 1 - Math.exp(-dt * 11), sp = 9.5;
@@ -260,8 +279,10 @@ function updatePlayer(S, inp, dt) {
 
   // Heading. What you ask for is kept; what you get is squeezed toward the line
   // as the second axis closes.
-  if (inp.aim !== null && inp.aim !== undefined) P.aimRaw = inp.aim;
-  else if (l > 0.3 && !inp.fire) P.aimRaw = Math.atan2(inp.my, inp.mx);
+  if (!eye) {
+    if (inp.aim !== null && inp.aim !== undefined) P.aimRaw = inp.aim;
+    else if (l > 0.3 && !inp.fire) P.aimRaw = Math.atan2(inp.my, inp.mx);
+  }
   const ax = Math.cos(P.aimRaw), ay = Math.sin(P.aimRaw) * a[1];
   if (Math.hypot(ax, ay) > 0.05) P.aim = Math.atan2(ay, ax);
   else P.aim = Math.cos(P.aim) >= 0 ? 0 : Math.PI;
@@ -457,6 +478,7 @@ export function update(S, inp, dtReal) {
     dt = dtReal * (1 - 0.55 * Math.sin(Math.PI * t));       // the world slows as it folds, and you keep flying
     if (sh.t >= sh.dur) finishShift(S);
   } else if (S.drift) runDrift(S, dtReal);
+  if (S.fp !== S.fpTarget) S.fp = clamp(S.fp + Math.sign(S.fpTarget - S.fp) * (dtReal / 3.6), 0, 1);
   S.time += dt;
   S.timeIn[S.dim] += dtReal;
   S.shake = Math.max(0, S.shake - dtReal * 3);

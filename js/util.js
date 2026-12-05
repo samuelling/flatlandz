@@ -81,3 +81,13 @@ export const profile = (dw, Rw) => {
   const t = dw / Rw;
   return t * t >= 1 ? 0 : Math.sqrt(1 - t * t);
 };
+
+// The craft's own eye. Its field of view, and where its picture sits on the screen
+// when the world has too few dimensions to fill a screen.
+export function eyeFov(W, H) {
+  const v = ((H > W ? 86 : 62) * Math.PI) / 180;
+  return { v, h: 2 * Math.atan(Math.tan(v / 2) * (W / H)) };
+}
+export function eyeBand(W, H) {
+  return { yc: H * 0.36, hb: clamp(H * 0.3, 90, 240) };
+}

@@ -2,7 +2,7 @@
 // Game coordinates are (x east, y north, h up); a root group turns them into three's y-up space.
 import * as THREE from '../vendor/three.min.js';
 import { models } from './assets.js';
-import { clamp, lerp, smooth, rng, profile, TAU } from './util.js';
+import { clamp, lerp, smooth, rng, profile, TAU, eyeFov, eyeBand } from './util.js';
 import { ground, groundNormal, heightmap, HM_N, HM_HALF, props, propScale, ARENA, SEA, W_MAX } from './terrain.js';
 import { entScale } from './world.js';
 import { pageScale } from './page.js';
@@ -58,6 +58,9 @@ export class Paint {
     this.scene.add(this.root);
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 900);
     this.camera.up.set(0, 0, -1);
+    this.c0 = new THREE.PerspectiveCamera();      // the view from outside
+    this.c1 = new THREE.PerspectiveCamera();      // the craft's own eye
+    this.c0.up.set(0, 0, -1);
 
     const casters = [];
     for (let i = 0; i < 20; i++) casters.push(new THREE.Vector4(0, 0, 1, 0));
@@ -66,7 +69,7 @@ export class Paint {
       uLightDir: { value: LIGHT }, uLightTint: { value: new THREE.Vector3(1.1, 1.05, 0.9) },
       uShadowTint: { value: new THREE.Vector3(0.45, 0.5, 0.75) }, uSkyTint: { value: new THREE.Vector3(0.6, 0.8, 0.95) },
       uHaze: { value: new THREE.Vector3(0.8, 0.88, 0.9) }, uCamPos: { value: new THREE.Vector3() },
-      uFog: { value: 0.0085 }, uFogOff: { value: 0 }, uClipH: { value: 1e5 }, uTime: { value: 0 }, uPlayerW: { value: 0 },
+      uFog: { value: 0.0085 }, uFogOff: { value: 0 }, uClipH: { value: 1e5 }, uClipLo: { value: -1e5 }, uTime: { value: 0 }, uPlayerW: { value: 0 },
       uCast: { value: casters }, uHalf: { value: HM_HALF }, uPlayerPos: { value: new THREE.Vector3() }, uVeil: { value: 0 },
     };
 
@@ -354,7 +357,7 @@ export class Paint {
     this.rt = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
     this.postU = {
       tScene: { value: this.rt.texture }, uBrush: this.U.uBrush, uTexel: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() },
-      uWash: { value: 0 }, uPulse: { value: 0 }, uBulge: { value: 0 }, uPaper: { value: new THREE.Vector3(PAPER.r, PAPER.g, PAPER.b) },
+      uWash: { value: 0 }, uPulse: { value: 0 }, uBulge: { value: 0 }, uBand: { value: new THREE.Vector3(0.5, 1, 1) }, uPaper: { value: new THREE.Vector3(PAPER.r, PAPER.g, PAPER.b) },
     };
     this.postMats = [0, 2, 3].map((R) => new THREE.ShaderMaterial({ uniforms: this.postU, vertexShader: SH.POST_V, fragmentShader: SH.postF(R), depthTest: false, depthWrite: false }));
     this.postScene = new THREE.Scene();
@@ -406,26 +409,23 @@ export class Paint {
 
   // ------------------------------------------------------------ camera
   pose(S, vd) {
-    const P = S.player, cam = this.camera;
+    const P = S.player, cam = this.camera, c0 = this.c0, c1 = this.c1;
     const tau = clamp(vd - 2, 0, 1);              // position between Flatland and Spaceland
     const gam = clamp(vd - 3, 0, 1);              // position between Spaceland and Hyperland
+    const e = smooth(0, 1, S.fp);                 // how far the view has dropped into the craft
     const portrait = this.H > this.W;
     const baseFov = portrait ? 52 : 40;
-    // Flatland is seen straight down through a very long lens, which is as good as no
-    // perspective at all. Depth arrives as the lens shortens and the camera swings down:
-    // a dolly zoom, with the craft held the same size throughout. Hyperland widens it again.
+    // From outside, Flatland is seen straight down through a very long lens, which is as
+    // good as no perspective at all. Depth arrives as the lens shortens and the camera
+    // swings down: a dolly zoom, with the craft held the same size. Hyperland widens it.
     const swing = smooth(0.1, 1, tau), g4 = smooth(0, 1, gam);
-    FOV = lerp(6, baseFov, smooth(0.1, 0.92, tau)) + 9 * g4;
-    const tanH = Math.tan((FOV * Math.PI) / 360);
+    const fov0 = lerp(6, baseFov, smooth(0.1, 0.92, tau)) + 9 * g4;
+    const tan0 = Math.tan((fov0 * Math.PI) / 360);
     const page = this.H / pageScale(this.W, this.H);
     const close = lerp(1, portrait ? 0.7 : 0.78, swing) * (1 + 0.14 * g4);
-    const d = (page / (2 * tanH)) * close;
+    const d = (page / (2 * tan0)) * close;
     const el = lerp(Math.PI / 2, ((portrait ? 56 : 45) * Math.PI) / 180, swing);
-    cam.fov = FOV; cam.near = Math.max(0.5, d * 0.03); cam.far = d + 700;
-    cam.updateProjectionMatrix();
     const usual = (page / (2 * Math.tan((baseFov * Math.PI) / 360))) * (portrait ? 0.7 : 0.78);
-    this.U.uFogOff.value = Math.max(0, d - usual * 1.3);
-    this.sparkU.uPx.value = this.rtH / (2 * tanH);
 
     const tx = P.p[0] + Math.cos(P.aim) * 1.1 * swing, ty = P.p[1] + Math.sin(P.aim) * 1.1 * swing + 1.2 * swing, th = P.p[2] - 0.6 * swing;
     if (this.tgt === undefined || swing < 0.01) this.tgt = [tx, ty, th];
@@ -434,11 +434,22 @@ export class Paint {
     const T = [lerp(tx, this.tgt[0], swing), lerp(ty, this.tgt[1], swing), lerp(th, this.tgt[2], swing)];
     const sh = S.shake * S.shake * 0.5;
     const sx = Math.sin(S.time * 91) * sh, sy = Math.cos(S.time * 77) * sh;
-    cam.position.set(T[0] + sx, T[2] + d * Math.sin(el) + sy, -(T[1] - d * Math.cos(el)));
-    cam.lookAt(T[0] + sx, T[2] + sy, -T[1]);
+    c0.position.set(T[0] + sx, T[2] + d * Math.sin(el) + sy, -(T[1] - d * Math.cos(el)));
+    c0.lookAt(T[0] + sx, T[2] + sy, -T[1]);
+    // The eye sits at the exact height of the slice and looks level along the heading,
+    // so the middle row of its picture is precisely what a Flatlander would receive.
+    c1.position.set(P.p[0] + sx * 0.3, P.p[2] + sy * 0.3, -P.p[1]);
+    c1.lookAt(P.p[0] + Math.cos(P.aim), P.p[2], -(P.p[1] + Math.sin(P.aim)));
+    cam.position.lerpVectors(c0.position, c1.position, e);
+    cam.quaternion.slerpQuaternions(c0.quaternion, c1.quaternion, e);
+    FOV = lerp(fov0, (eyeFov(this.W, this.H).v * 180) / Math.PI + 6 * g4, e);
+    cam.fov = FOV; cam.near = lerp(Math.max(0.5, d * 0.03), 0.12, e); cam.far = d + 700;
+    cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
+    this.U.uFogOff.value = Math.max(0, d - usual * 1.3) * (1 - e);
+    this.sparkU.uPx.value = this.rtH / (2 * Math.tan((FOV * Math.PI) / 360));
     this.U.uCamPos.value.copy(cam.position);
-    return { tau, gam };
+    return { tau, gam, e };
   }
 
   // Heading from a pointer position: where the pointer's ray meets the player's own height.
@@ -455,7 +466,7 @@ export class Paint {
   // ------------------------------------------------------------ frame
   render(S, vd, dtReal, pageCanvas) {
     const P = S.player, U = this.U;
-    const { tau, gam } = this.pose(S, vd);
+    const { tau, gam, e } = this.pose(S, vd);
     U.uTime.value += dtReal;
     // While the fourth axis folds open or shut, the scene sweeps once along w and back,
     // so you are shown what the new direction does before you are handed it.
@@ -478,16 +489,23 @@ export class Paint {
     const cutting = tau < 0.999;
     const thick = cutting ? 0.02 + (2.4 * tau) / Math.pow(1 - tau, 1.3) : 1e5;
     U.uClipH.value = cutting ? P.p[2] + Math.min(thick, 300) : 1e5;
+    // from the inside the slab is cut on both faces; the lower cut arrives from far below as the view drops in
+    U.uClipLo.value = cutting && e > 0.001 ? P.p[2] - Math.min(thick, 300) - ((1 - e) / e) * 6 : -1e5;
     this.cap.visible = cutting && thick < 40;
     this.cap.position.z = U.uClipH.value - 0.03;
     this.postU.uWash.value = 0;
     const fold = S.shift ? Math.sin(clamp(S.shift.t / S.shift.dur, 0, 1) * Math.PI) : 0;
     this.postU.uPulse.value = fold * 0.35;
     this.postU.uBulge.value = fold * (cutting ? smooth(0.1, 0.3, tau) : 1);
+    {
+      const eb = eyeBand(this.W, this.H), grow = smooth(0.1, 1, tau);
+      const bc = lerp(1 - eb.yc / this.H, 0.5, grow), bh = lerp(eb.hb / this.H, 1, grow), bk = Math.pow(smooth(0.12, 1, tau), 1.6);
+      this.postU.uBand.value.set(lerp(0.5, bc, e), lerp(1, bh, e), lerp(1, bk, e));
+    }
     if (pageCanvas && !this.sheet) this.buildSheet(pageCanvas);
     if (this.sheet) {
       const paperA = 1 - smooth(0.1, 0.88, tau), inkA = 1 - smooth(0.6, 0.94, tau);
-      this.sheet.visible = cutting && !!pageCanvas && (paperA > 0.003 || inkA > 0.003);
+      this.sheet.visible = cutting && !!pageCanvas && e < 0.5 && (paperA > 0.003 || inkA > 0.003);
       if (this.sheet.visible) {
         const sc = pageScale(this.W, this.H);
         this.sheet.position.set(P.p[0], P.p[1], P.p[2] + 0.012);
@@ -499,14 +517,14 @@ export class Paint {
 
     // player
     const blink = P.inv > 0 && Math.floor(S.time * 14) % 2 === 0 && !S.shift;
-    this.player.visible = P.alive && !blink;
+    this.player.visible = P.alive && !blink && e < 0.6;
     this.player.position.set(P.p[0], P.p[1], P.p[2]);
     this.player.quaternion.set(P.q[0], P.q[1], P.q[2], P.q[3]);
     this.player.scale.setScalar(P.R);
     U.uPlayerPos.value.set(P.p[0], P.p[2], -P.p[1]);
     // a short dotted heading on the ground plane of the craft
     this.aimDabs.forEach((m, i) => {
-      m.visible = P.alive && tau > 0.9;
+      m.visible = P.alive && tau > 0.9 && e < 0.4;
       const d = 2.1 + i * 1.25;
       m.position.set(P.p[0] + Math.cos(P.aim) * d, P.p[1] + Math.sin(P.aim) * d, P.p[2]);
       m.scale.setScalar(0.17 - i * 0.022);

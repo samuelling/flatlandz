@@ -6,7 +6,7 @@
 // the slice of the plane you inhabit has a width, and at one dimension the width
 // is nothing. Between one and two dimensions the slit simply opens, so a stroke on
 // the line grows into the outline it always was.
-import { clamp, lerp, smooth, TAU } from './util.js';
+import { clamp, lerp, smooth, TAU, eyeFov, eyeBand } from './util.js';
 import { models } from './assets.js';
 import { sliceMesh, cutLoops, loopsBounds } from './slice.js';
 import { ground, propsNear, propScale, ARENA } from './terrain.js';
@@ -52,9 +52,14 @@ export class Page {
 
   // `furn` fades the figure's furniture (axes, labels, retina strip), leaving the outlines:
   // used while the page is a sheet lying in the painted world.
-  draw(S, vd, furn = 1) {
+  // `fp` is how far the view has dropped into the craft: the plan shrinks to an inset and
+  // the inhabitant's own eye takes the page. `tau` is the position between two and three
+  // dimensions, when this canvas is laid over the painted first-person view.
+  draw(S, vd, furn = 1, fp = 0, tau = 0) {
     const g = this.g, W = this.W, H = this.H, dpr = this.dpr, P = S.player;
     const u = clamp(vd - 1, 0, 1);                 // 0 = Lineland, 1 = Flatland
+    const e = smooth(0, 0.75, fp);                 // the plan steps aside first, then the eye opens
+    furn *= 1 - e;
     const S2 = pageScale(W, H), S1 = Math.min(S2, Math.max(8, W / 44));
     const sc = lerp(S1, S2, smooth(0, 1, u));
     const cx = W / 2, cy = H / 2, camx = P.p[0], camy = P.p[1];
@@ -65,7 +70,8 @@ export class Page {
     // edge of the page by about three quarters of the way to Flatland.
     const Tpx = u >= 0.999 ? 1e6 : 4.5 + (H / 2) * 0.36 * (u / (1 - u));
     const slit = Tpx < H / 2 + 12;
-    const hw = W / 2 / sc + 3, hh = Math.min(Tpx / sc + 0.3, H / 2 / sc + 3);
+    const reach = e > 0.001 ? 28 : 0;              // the eye sees further than the page shows
+    const hw = Math.max(W / 2 / sc + 3, reach), hh = Math.min(Tpx / sc + 0.3, Math.max(H / 2 / sc + 3, reach));
     const lineK = 1 - smooth(0, 0.55, u);          // how much of the Lineland furniture remains
     const inkK = (1 - u) * (1 - u);                // strokes on the line are solid ink; outlines are tinted
     const flatK = smooth(0.72, 1, u) * furn;       // the axes and rug of the full figure
@@ -76,6 +82,14 @@ export class Page {
     g.clearRect(0, 0, W, H);
     g.lineJoin = 'round';
     g.lineCap = 'butt';
+    if (e > 0.001) {
+      // the plan becomes an inset under the eye's band
+      const sI = lerp(1, phone ? 0.42 : 0.36, e), cyI = lerp(H / 2, H * (phone ? 0.75 : 0.8), e);
+      g.save();
+      g.translate(W / 2 - (W / 2) * sI, cyI - (H / 2) * sI);
+      g.scale(sI, sI);
+      g.beginPath(); g.rect(0, 0, W, H); g.clip();
+    }
 
     // ------------------------------------------------ gather the cuts
     const cuts = this.cuts;
@@ -303,6 +317,129 @@ export class Page {
     }
 
     if (furn > 0.01) { g.globalAlpha = furn; this.drawRetina(g, S, lab, u, mL, mR, mT, W, phone, furn); g.globalAlpha = 1; }
+    if (e > 0.001) {
+      g.restore();
+      this.drawEye(g, S, cuts, smooth(0.35, 1, fp), tau, phone, ph);
+    }
+  }
+
+  // The inhabitant's own eye, on the page. A Flatlander's eye is a line: each column is
+  // one ray cast across the plane into the live cross-sections, printed darker the nearer
+  // the hit, which is how Abbott's Flatlanders read distance through fog. As the second
+  // axis closes the field of view closes with it, until every column is the same ray and
+  // the line is a single point: the whole of what a Linelander sees.
+  drawEye(g, S, cuts, e, tau, phone, ph) {
+    const W = this.W, H = this.H, P = S.player;
+    const eb = eyeBand(W, H), yc = eb.yc, hb = lerp(10, eb.hb, e);
+    const inkA = e * (1 - smooth(0, 0.22, tau)), furnA = e * (1 - smooth(0.04, 0.3, tau));
+    const hF = eyeFov(W, H).h * (0.012 + 0.988 * S.a[1]), tanH = Math.tan(hF / 2);
+    const ox = P.p[0], oy = P.p[1];
+    // every edge of every cross-section, as a flat list
+    if (!this.seg) this.seg = [];
+    const seg = this.seg, owner = (this.segOwner ||= []);
+    let ns = 0;
+    for (const c of cuts) {
+      for (const L of c.loops) {
+        const n = L.length;
+        let x0 = L[n - 2], y0 = L[n - 1];
+        for (let i = 0; i < n; i += 2) {
+          const x1 = L[i], y1 = L[i + 1];
+          seg[ns * 4] = x0 - ox; seg[ns * 4 + 1] = y0 - oy; seg[ns * 4 + 2] = x1 - x0; seg[ns * 4 + 3] = y1 - y0;
+          owner[ns++] = c;
+          x0 = x1; y0 = y1;
+        }
+      }
+    }
+    const N = phone ? 120 : 220, cw = W / N, top = yc - hb / 2;
+    const INKS = { canopy: [108, 120, 92], trunk: [90, 84, 72], rock: [128, 123, 112], spine: [22, 20, 15], ground: [143, 138, 120] };
+    const seen = new Map();
+    if (inkA > 0.004) {
+      for (let i = 0; i < N; i++) {
+        const xn = ((i + 0.5) / N) * 2 - 1, th = P.aim - Math.atan(xn * tanH);
+        const dx = Math.cos(th), dy = Math.sin(th);
+        let best = 27, hit = null;
+        for (let k = 0; k < ns; k++) {
+          const ax = seg[k * 4], ay = seg[k * 4 + 1], ex = seg[k * 4 + 2], ey = seg[k * 4 + 3];
+          const cr = dx * ey - dy * ex;
+          if (cr > -1e-9 && cr < 1e-9) continue;
+          const t = (ax * ey - ay * ex) / cr;
+          if (t <= 0.05 || t >= best) continue;
+          const sgm = (ax * dy - ay * dx) / cr;
+          if (sgm < 0 || sgm > 1) continue;
+          best = t; hit = owner[k];
+        }
+        let ground_ = false;
+        for (let t = 0.7; t < best; t += 0.5) {
+          if (ground(ox + dx * t, oy + dy * t) > ph) { best = t; hit = null; ground_ = true; break; }
+        }
+        if (!hit && !ground_) continue;
+        const fog = Math.pow(clamp(1 - best / 27, 0, 1), 1.3);
+        let col;
+        if (ground_) col = INKS.ground;
+        else if (hit.style === 'enemy') {
+          const cp = hit.ent.T.cap;
+          col = hit.ent.flash > 0.3 ? [168, 38, 29] : [cp[0] * 150, cp[1] * 150, cp[2] * 150];
+          const rec = seen.get(hit.ent);
+          if (!rec) seen.set(hit.ent, { d: best, a: i, b: i });
+          else { rec.d = Math.min(rec.d, best); rec.b = i; }
+        } else col = INKS[hit.style] || INKS.rock;
+        g.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${(inkA * (0.14 + 0.86 * fog)).toFixed(3)})`;
+        // snapped to device pixels, so neighbouring columns neither gap nor overlap
+        const xa = Math.round(i * cw * this.dpr) / this.dpr, xb = Math.round((i + 1) * cw * this.dpr) / this.dpr;
+        g.fillRect(xa, top, xb - xa, hb);
+      }
+      // shots: red strokes at their bearing
+      g.strokeStyle = RED; g.lineWidth = 1.6;
+      for (const s of S.shots) {
+        const bx = s.p[0] - ox, by = s.p[1] - oy, d = Math.hypot(bx, by);
+        let rel = P.aim - Math.atan2(by, bx);
+        rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+        if (Math.abs(rel) > hF / 2 || Math.abs(rel) > 1.5) continue;
+        const x = W / 2 + (Math.tan(rel) / tanH) * (W / 2), hgt = hb * clamp(0.5 - d / 80, 0.12, 0.5);
+        g.globalAlpha = inkA * clamp(1.1 - d / 30, 0.2, 1);
+        g.beginPath(); g.moveTo(x, yc - hgt); g.lineTo(x, yc + hgt); g.stroke();
+      }
+      g.globalAlpha = 1;
+    }
+    if (furnA < 0.004) return;
+    g.globalAlpha = furnA;
+    g.strokeStyle = INK; g.lineWidth = 0.7;
+    g.beginPath();
+    g.moveTo(0, top - 0.5); g.lineTo(W, top - 0.5);
+    g.moveTo(0, top + hb + 0.5); g.lineTo(W, top + hb + 0.5);
+    g.stroke();
+    // angle axis under the band
+    g.fillStyle = INK; g.font = F(11); g.textAlign = 'center'; g.textBaseline = 'top';
+    const half = (hF / 2) * 180 / Math.PI, step = half > 40 ? 15 : half > 12 ? 5 : 1;
+    if (half > 2.5) {
+      g.beginPath();
+      for (let dgr = -Math.floor(half / step) * step; dgr <= half; dgr += step) {
+        const x = W / 2 + (Math.tan((dgr * Math.PI) / 180) / tanH) * (W / 2);
+        if (x < 14 || x > W - 14) continue;
+        g.moveTo(x, top + hb + 0.5); g.lineTo(x, top + hb + (dgr % (step * 2) === 0 ? 6 : 3.5));
+        if (dgr % (step * 2) === 0 && dgr !== 0) g.fillText(Math.abs(dgr) + '\u00b0', x, top + hb + 8);
+      }
+      g.stroke();
+    }
+    g.strokeStyle = RED; g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(W / 2, top - 8); g.lineTo(W / 2, top - 1); g.moveTo(W / 2, top + hb + 1); g.lineTo(W / 2, top + hb + 8);
+    g.stroke();
+    g.fillStyle = GREY; g.font = F(11, 'italic'); g.textAlign = 'center';
+    g.fillText(S.a[1] > 0.5 ? `what a Flatlander sees: one line, ${Math.round(half * 2)}\u00b0 of it` : S.a[1] > 0.04 ? `the line closes: ${Math.max(1, Math.round(half * 2))}\u00b0` : 'what a Linelander sees: one point', W / 2, top + hb + (half > 2.5 ? 24 : 10));
+    // direct labels
+    g.font = F(phone ? 11 : 12, 'italic'); g.textBaseline = 'alphabetic';
+    const list = [...seen.entries()].sort((p, q) => p[1].d - q[1].d).slice(0, phone ? 2 : 4);
+    let n = 0;
+    for (const [ent, r] of list) {
+      const x = ((r.a + r.b + 1) / 2) * cw, ty = top - 8 - (n++ % 2) * 13;
+      g.strokeStyle = GREY; g.lineWidth = 0.5;
+      g.beginPath(); g.moveTo(x, top - 1); g.lineTo(x, ty + 3); g.stroke();
+      g.fillStyle = '#55524a';
+      g.textAlign = x > W - 100 ? 'right' : x < 100 ? 'left' : 'center';
+      g.fillText(`${ent.T.label}, ${r.d.toFixed(1)} away`, x, ty);
+    }
+    g.globalAlpha = 1;
   }
 
   // What an inhabitant actually sees: a Flatlander's eye is a line, a Linelander's is two points.

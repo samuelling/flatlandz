@@ -4,7 +4,7 @@ export class Input {
     this.keys = new Set();
     this.pointer = { x: 0, y: 0, down: false, seen: false };
     this.aimSrc = 'mouse';
-    this.edges = { foldUp: false, foldDown: false, pause: false, mute: false };
+    this.edges = { foldUp: false, foldDown: false, pause: false, mute: false, view: false };
     this.held = { up: false, down: false, ana: false, kata: false };
     this.L = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
     this.R = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
@@ -20,6 +20,7 @@ export class Input {
       if (c === 'KeyZ' || c === 'BracketLeft') this.edges.foldDown = true;
       if (c === 'KeyP' || c === 'Escape') this.edges.pause = true;
       if (c === 'KeyM') this.edges.mute = true;
+      if (c === 'KeyV') this.edges.view = true;
       if (c.startsWith('Arrow')) this.aimSrc = 'keys';
       if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault();
     });
@@ -89,17 +90,20 @@ export class Input {
     el.firstElementChild.style.transform = `translate(${dx}px, ${dy}px)`;
   }
 
-  sample() {
+  // `eye` is true while the view is first person: arrows and the right thumb then turn
+  // the heading instead of pointing it.
+  sample(eye = false) {
     const k = this.keys, has = (c) => k.has(c);
     const o = { mx: 0, my: 0, aim: null, fire: false, lift: 0, wshift: 0, foldUp: this.edges.foldUp, foldDown: this.edges.foldDown,
-      pause: this.edges.pause, mute: this.edges.mute, usePointer: false };
-    this.edges.foldUp = this.edges.foldDown = this.edges.pause = this.edges.mute = false;
+      pause: this.edges.pause, mute: this.edges.mute, view: this.edges.view, usePointer: false, turn: 0 };
+    this.edges.foldUp = this.edges.foldDown = this.edges.pause = this.edges.mute = this.edges.view = false;
     o.mx = (has('KeyD') ? 1 : 0) - (has('KeyA') ? 1 : 0);
     o.my = (has('KeyW') ? 1 : 0) - (has('KeyS') ? 1 : 0);
     o.lift = (has('Space') || has('KeyR') || this.held.up ? 1 : 0) - (has('ShiftLeft') || has('ShiftRight') || has('KeyF') || has('KeyC') || this.held.down ? 1 : 0);
     o.wshift = (has('KeyE') || this.held.ana ? 1 : 0) - (has('KeyQ') || this.held.kata ? 1 : 0);
     const ax = (has('ArrowRight') ? 1 : 0) - (has('ArrowLeft') ? 1 : 0), ay = (has('ArrowUp') ? 1 : 0) - (has('ArrowDown') ? 1 : 0);
-    if (ax || ay) { o.aim = Math.atan2(ay, ax); o.fire = true; }
+    if (eye && (ax || ay)) { o.turn = ax; o.fire = true; }
+    else if (ax || ay) { o.aim = Math.atan2(ay, ax); o.fire = true; }
     else if (this.aimSrc === 'mouse' && this.pointer.seen && !this.touch) { o.usePointer = true; o.fire = this.pointer.down; }
     const dead = 9, full = 46;
     if (this.L.id !== null) {
@@ -108,7 +112,8 @@ export class Input {
     }
     if (this.R.id !== null) {
       const dx = this.R.x - this.R.ox, dy = this.R.y - this.R.oy, l = Math.hypot(dx, dy);
-      if (l > dead) { o.aim = Math.atan2(-dy, dx); o.fire = true; o.usePointer = false; }
+      if (eye) { o.turn = Math.max(-1, Math.min(1, dx / full)); o.fire = true; o.usePointer = false; }
+      else if (l > dead) { o.aim = Math.atan2(-dy, dx); o.fire = true; o.usePointer = false; }
     }
     return o;
   }

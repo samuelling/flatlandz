@@ -97,6 +97,12 @@ export class Sound {
     this.tone(base * 1.5, base * 1.5, 1.4, 0.05, 'triangle', dur - 0.5);
     this.tone(base * 2, base * 2, 1.6, 0.035, 'sine', dur - 0.4);
   }
+  // dropping into the craft, or lifting out of it
+  swoop(inward) {
+    this.tone(inward ? 520 : 180, inward ? 150 : 480, 2.6, 0.06, 'sine');
+    this.tone(inward ? 780 : 270, inward ? 225 : 720, 2.6, 0.03, 'triangle', 0.15);
+    this.hiss(inward ? 2400 : 300, inward ? 300 : 2400, 2.8, 0.06, 1.0);
+  }
   swell(lo, hi) {
     const a = [110, 164.81, 220, 277.18][lo - 1], b = [110, 164.81, 220, 277.18][hi - 1];
     this.tone(a, b, 4.5, 0.05, 'sine');

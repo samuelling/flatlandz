@@ -6,7 +6,7 @@ export const COMMON_F = /* glsl */ `
 precision highp float;
 uniform sampler2D uBrush;
 uniform vec3 uLightDir, uLightTint, uShadowTint, uSkyTint, uHaze, uCamPos;
-uniform float uFog, uFogOff, uClipH, uTime;
+uniform float uFog, uFogOff, uClipH, uClipLo, uTime;
 varying vec3 vWorld, vNormal, vColor;
 varying float vAO, vEmit;
 
@@ -57,7 +57,7 @@ void main() {
 export const MESH_F = COMMON_F + /* glsl */ `
 uniform vec3 uCap; uniform float uFlash, uAlpha, uVeil; uniform vec3 uGhost;
 void main() {
-  if (vWorld.y > uClipH) discard;
+  if (vWorld.y > uClipH || vWorld.y < uClipLo) discard;
   if (uVeil > 0.5 && veils()) discard;
   vec3 N = normalize(vNormal);
   if (!gl_FrontFacing) {
@@ -131,7 +131,7 @@ export const DAUB_F = COMMON_F + /* glsl */ `
 uniform sampler2D uDaubs; uniform float uVeil;
 varying vec2 vUv;
 void main() {
-  if (vWorld.y > uClipH) discard;
+  if (vWorld.y > uClipH || vWorld.y < uClipLo) discard;
   if (uVeil > 0.5 && veils()) discard;
   float a = texture2D(uDaubs, vUv).r;
   if (a < 0.42) discard;
@@ -144,7 +144,7 @@ uniform sampler2D uShadowTex;
 uniform vec4 uCast[20];
 uniform float uHalf;
 void main() {
-  if (vWorld.y > uClipH) discard;
+  if (vWorld.y > uClipH || vWorld.y < uClipLo) discard;
   vec2 g = vec2(vWorld.x, -vWorld.z);
   float sh = texture2D(uShadowTex, (g + uHalf) / (2.0 * uHalf)).r * 0.85;
   for (int i = 0; i < 20; i++) {
@@ -246,6 +246,7 @@ precision highp float;
 uniform sampler2D tScene, uBrush;
 uniform vec2 uTexel, uRes;
 uniform float uWash, uPulse, uBulge;
+uniform vec3 uBand;      // first person below three dimensions: band centre, band height, vertical squash
 uniform vec3 uPaper;
 varying vec2 vUv;
 #define R ${R}
@@ -255,6 +256,12 @@ void main() {
   // the lens swells in the middle while the world folds
   vec2 q0 = vUv - 0.5;
   vec2 base = 0.5 + q0 * (1.0 - uBulge * 0.3 * (1.0 - 2.4 * dot(q0, q0)));
+  // An eye in a world of fewer than three dimensions receives less than a picture. The
+  // frame is shown in a band, and every row of the band is drawn toward the horizon row:
+  // at two dimensions the band is one line smeared tall, which is all a Flatlander gets.
+  float yb = (base.y - uBand.x) / uBand.y;
+  bool blind = abs(yb) > 0.5;
+  base.y = 0.5 + yb * uBand.z;
   vec4 crisp = texture2D(tScene, base);
   vec2 uv = base + (br.rg - 0.5) * uTexel * 2.2;
 #if R > 0
@@ -290,6 +297,7 @@ void main() {
   col *= 1.0 - dot(q, q) * 0.32;
   col += uPulse * vec3(0.10, 0.08, 0.05);
   col = mix(col, uPaper, uWash);
+  if (blind) col = uPaper;
   gl_FragColor = vec4(col, 1.0);
 }`;
 
