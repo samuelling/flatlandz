@@ -3,9 +3,8 @@ name: iPhone app
 # Builds the app, flies it through its plates and dimensions on a simulated iPhone with a picture of each step (ios/tools), and then plays it
 # with real touches (ios/FlatlandzUITests). Nothing here is signed or sent anywhere. Uploads to TestFlight go through
 # "TestFlight (another repo)" in samuelling/screech, with repo flatlandz, project ios/Flatlandz.xcodeproj and scheme Flatlandz.
+# By hand only (Actions, iPhone app, Run workflow): GitHub is often out of Macs, and a run that never gets one counts as a failure.
 on:
-  push:
-    branches: [ios]
   workflow_dispatch:
 
 concurrency: { group: "ios-${{ github.ref }}", cancel-in-progress: true }

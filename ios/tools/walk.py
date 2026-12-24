@@ -2,13 +2,13 @@
 """walk.py <Flatlandz.app> <tour.json> <out folder> <simulator name> [<name to fall back on> ...]
 Boots a simulator, installs the app, and takes it through the steps of a tour (see tour.mjs and Flatlandz/SelfCheck.swift), one picture per
 step. Afterwards it stops the page's process the way iOS does when memory runs out, and looks whether the game comes back."""
-import json, os, pathlib, shutil, subprocess as sp, sys, time
+import json, os, pathlib, re, shutil, subprocess as sp, sys, time
 app, tour, out, *names = sys.argv[1:]; ID = 'com.samuelling.flatlandz'; out = pathlib.Path(out); out.mkdir(parents=True, exist_ok=True)
 def sim(*a, timeout=300):
     try: return sp.run(['xcrun', 'simctl', *a], capture_output=True, text=True, timeout=timeout)
     except sp.TimeoutExpired: print('simctl', a[0], 'took more than', timeout, 's', flush=True); return sp.CompletedProcess(a, 1, '', 'too slow')
 have = [(r, d) for r, l in json.loads(sim('list', 'devices', 'available', '-j').stdout)['devices'].items() if 'iOS' in r for d in l]
-find = lambda n: next(((r, d) for r, d in sorted(have, key=lambda x: [int(q) for q in x[0].split('iOS-')[1].split('-')], reverse=True) if d['name'] == n), None)
+find = lambda n: next(((r, d) for r, d in sorted(have, key=lambda x: [int(q) for q in re.findall(r'\d+', x[0].split('iOS-')[1])[:2]], reverse=True) if d['name'] == n), None)
 pick = next((p for p in map(find, names) if p), None)
 if not pick: sys.exit('none of these simulators: ' + ', '.join(names) + '\nthere are: ' + ', '.join(sorted({d['name'] + ' ' + r.split('.')[-1] for r, d in have})))
 run, dev = pick; U = dev['udid']; print(dev['name'], run.split('.')[-1], U, flush=True); (out / 'device').write_text(U)
