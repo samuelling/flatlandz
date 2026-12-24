@@ -66,6 +66,8 @@ body.over #hud, body.over #ov { opacity: 0; }
 .thumb { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .25s; }
 .thumb.on { opacity: .8; }
 .thumb::before { content: ""; position: absolute; left: -37px; top: -37px; width: 74px; height: 74px; border-radius: 50%; border: 1.4px solid var(--red); background: rgba(255, 255, 248, .14); }
+#thumbL::before { left: -56px; top: -56px; width: 112px; height: 112px; opacity: .55; }
+#thumbL::after { content: ""; position: absolute; left: -25px; top: -25px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255, 255, 248, .5); border: 1.6px solid var(--red); transform: translate(var(--x, 0), var(--y, 0)); }
 .thumb[data-axis="d"]::after, .thumb[data-axis="w"]::after { content: ""; position: absolute; left: -.7px; top: -66px; height: 132px; border-left: 1.4px solid var(--red); }
 .thumb[data-axis="w"]::after { transform: rotate(90deg); }
 #probe { position: fixed; visibility: hidden; pointer-events: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }

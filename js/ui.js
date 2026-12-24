@@ -6,7 +6,7 @@ const comma = (n) => Math.round(n).toLocaleString('en-US');
 
 export class UI {
   constructor(input) {
-    this.input = input; this.markD = 0; this.gates = null; $('offer').hidden = true; this.D = null; this.G = null; this.held = false;
+    this.input = input; this.markD = 0; this.gates = null; $('offer').hidden = true; this.aiming = false; this.D = null; this.G = null; this.held = false;
     this.no = $('no'); this.name = $('name'); this.card = $('card'); this.sayE = $('say'); this.hintE = $('hint'); this.scoreE = $('score'); this.times = $('times'); this.pips = [...document.querySelectorAll('#mult i')]; this.hull = $('hull'); this.root = document.documentElement.style;
     this.was = {}; this.shown = 0; this.t = { say: 0, hint: 0, card: 0 }; this.onFin = null; this.onPlate = null;
   }
@@ -21,12 +21,12 @@ export class UI {
   say(text, secs) { this.sayE.textContent = text; this.show('say', secs); }
   hint(keys, touch, secs) { if (!secs) { this.hush('hint'); return; } this.hintE.textContent = this.touch ? touch : keys; this.show('hint', secs); }
   mark(d) { this.markD = d; }
-  // three instruments, named in the order they hang, with the one you are lined up with in red
+  // three instruments, named in the order they hang, with the one you are nearest to in red
   offer(gates) {
     this.gates = gates; this.was.near = -1; $('offer').hidden = !gates;
     if (!gates) return;
     this.hush('say'); this.hush('hint');
-    $('offer').innerHTML = '<p>Fly through the one you want.</p>' + gates.map((f) => `<div><b>${f.tool.name}</b>${f.tool.text}</div>`).join('');
+    $('offer').innerHTML = '<p>Fly into the one you want.</p>' + gates.map((f) => `<div><b>${f.tool.name}</b>${f.tool.text}</div>`).join('');
   }
   fin() { this.held = true; if (this.onFin) this.onFin(); }
   bars() { const D = this.D; if (!D || !D.hearts) return null; D.hearts.label = D.hearts.length > 2 ? 'the last of it' : 'the Bulge'; return D.hearts; }
@@ -46,7 +46,7 @@ export class UI {
     this.put('score', Math.round(this.shown), (v) => { this.scoreE.textContent = comma(v); });
     G.recent = G.recent.filter((r) => G.t - r.t < 14); const ds = new Set(G.recent.map((r) => r.d)), key = [1, 2, 3, 4].map((d) => +ds.has(d)).join('');
     this.put('mult', key, () => { this.times.textContent = ds.size > 1 ? '×' + ds.size : ''; this.pips.forEach((p, i) => p.classList.toggle('on', ds.has(i + 1))); });
-    if (this.gates) { let n = 0; this.gates.forEach((f, i) => { if (Math.abs(f.p[0] - G.P.p[0]) < Math.abs(this.gates[n].p[0] - G.P.p[0])) n = i; }); this.put('near', n, () => { document.querySelectorAll('#offer div').forEach((d, i) => d.classList.toggle('near', i === n)); }); }
+    if (this.gates) { const P = G.P.p, far = (f) => Math.hypot(f.p[0] - P[0], f.p[1] - P[1]); let n = 0; this.gates.forEach((f, i) => { if (far(f) < far(this.gates[n])) n = i; }); this.put('near', n, () => { document.querySelectorAll('#offer div').forEach((d, i) => d.classList.toggle('near', i === n)); }); }
     this.put('boss', !!(this.D && this.D.hearts), (v) => { document.body.classList.toggle('boss', v); });
     this.put('hull', G.P.hp + '/' + G.P.hpMax, () => { this.hull.innerHTML = Array.from({ length: G.P.hpMax }, (_, i) => `<i class="${i < G.P.hp ? 'on' : ''}"></i>`).join(''); });
   }
@@ -56,7 +56,7 @@ export class UI {
 export function chart(G, W) {
   const L = G.log; if (L.length < 4) return '';
   const small = W < 620, H = small ? 250 : 300, l = 24, r = small ? 10 : 66, t = 34, b = 46, y0 = L[0][0], y1 = L[L.length - 1][0], X = (y) => l + ((y - y0) / Math.max(1, y1 - y0)) * (W - l - r), Y = (v) => H - b - ((v - 1) / 3) * (H - t - b);
-  const f = (n) => n.toFixed(1), step = Math.max(1, Math.floor(L.length / 620)), P = L.filter((_, i) => i % step === 0 || i === L.length - 1);
+  const f = (n) => n.toFixed(1), clock = (s) => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0'), step = Math.max(1, Math.floor(L.length / 620)), P = L.filter((_, i) => i % step === 0 || i === L.length - 1);
   let s = `<svg viewBox="0 0 ${W} ${H}" font-family="ETBook, Palatino, Georgia, serif" font-size="${small ? 14 : 16}" fill="#16140f" role="img" aria-label="Dimension over the course of the flight">`;
   for (const v of [1, 2, 3, 4]) s += `<text x="${l - 12}" y="${f(Y(v) + 5)}" text-anchor="end">${v}</text><path d="M${l - 7} ${f(Y(v))}h5" stroke="#16140f" stroke-width=".8"/>`;
   s += `<path d="M${l - 2} ${f(Y(1))}V${f(Y(4))}" stroke="#16140f" stroke-width=".8"/>`;
@@ -67,9 +67,9 @@ export function chart(G, W) {
   const w = (hp) => Math.max(0.6, hp * (small ? 1.5 : 2.1)), up = [], dn = [];
   P.forEach((q, i) => { const a = P[Math.max(0, i - 1)], c = P[Math.min(P.length - 1, i + 1)], dx = X(c[0]) - X(a[0]) || 1, dy = Y(c[1]) - Y(a[1]), n = Math.hypot(dx, dy), k = w(q[3]) / 2; up.push(f(X(q[0]) - (dy / n) * k) + ' ' + f(Y(q[1]) + (dx / n) * k)); dn.push(f(X(q[0]) + (dy / n) * k) + ' ' + f(Y(q[1]) - (dx / n) * k)); });
   s += `<path d="M${up.join('L')}L${dn.reverse().join('L')}Z" fill="#a8261d" fill-opacity=".82"/>`;
-  s += `<path d="${G.marks.filter((m) => m.k === 'kill' && m.y <= y1 + 60).map((m) => `M${f(Math.min(W - r, X(m.y)))} ${H - b + 14}v${m.f === 'glome' || m.f === 'bead' ? 7 : 13}`).join('')}" stroke="#16140f" stroke-width=".7" stroke-opacity=".6"/>`;
+  s += `<path d="${G.marks.filter((m) => m.k === 'kill' && m.y <= y1 + 1).map((m) => `M${f(Math.min(W - r, X(m.y)))} ${H - b + 14}v${m.f === 'glome' || m.f === 'bead' ? 7 : 13}`).join('')}" stroke="#16140f" stroke-width=".7" stroke-opacity=".6"/>`;
   for (const m of G.marks) if (m.k === 'hit') s += `<path d="M${f(X(m.y) - 3.5)} ${f(Y(m.d) - 3.5)}l7 7m0 -7l-7 7" stroke="#16140f" stroke-width="1.3"/>`;
   const e = L[L.length - 1]; if (!small) s += `<text x="${f(X(e[0]) + 10)}" y="${f(Y(e[1]) + 5)}" fill="#a8261d">${comma(G.score)}</text>`;
-  s += `<text x="${l}" y="${H - 6}" fill="#8d897e">${comma(y0)}</text><text x="${W - r}" y="${H - 6}" text-anchor="end" fill="#8d897e">${comma(y1)} units flown</text>`;
+  s += `<text x="${l}" y="${H - 6}" fill="#8d897e">${clock(y0)}</text><text x="${W - r}" y="${H - 6}" text-anchor="end" fill="#8d897e">${clock(y1)}</text>`;
   return s + '</svg>';
 }

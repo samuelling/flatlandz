@@ -1,9 +1,9 @@
 // Runs the loop and turns the pages.
-import { clamp, lerp, smooth, smoother, NAMES } from './core.js';
+import { clamp, smooth, smoother } from './core.js';
 import { Sim } from './sim.js';
 import { Director, PLATES } from './script.js';
 import { loadModels, loadBrush } from './view/assets.js';
-import { Painter, pageView } from './view/painter.js';
+import { Painter } from './view/painter.js';
 import { Overlay } from './view/overlay.js';
 import { Fx } from './view/fx.js';
 import { Input } from './input.js';
@@ -39,21 +39,22 @@ function window_() {
 
 // ================================================================ the figure on the title page flies itself
 function attract() {
-  G = new Sim(1884 + ((Math.random() * 60) | 0)); G.god = true; G.quiet = true; D = null; fx = new Fx(); demo = 0; G.reach = [1, 4]; G.jump(3); G.level = 6; G.P.p[2] = 8; ui.G = G; ui.D = null; ui.clear();
-  for (let i = 0; i < 50; i++) G.step({ mx: 0, my: 0, ws: 0, dial: 0, goto: 0, fire: false }, 1 / 60); G.events.length = 0;
+  G = new Sim(1884 + ((Math.random() * 60) | 0), PLATES[0].land, PLATES[0].opts); G.god = true; G.quiet = true; D = null; fx = new Fx(); demo = 0; G.reach = [1, 4]; G.P.p[1] = -20; G.jump(3); G.P.base = 8; ui.G = G; ui.D = null; ui.clear();
+  for (let i = 0; i < 50; i++) G.step({ mx: 0, my: 0.4, ws: 0, dial: 0, goto: 0, fire: false }, 1 / 60); G.events.length = 0;
 }
 const TOUR = [[4, 9], [3, 7], [2, 9], [1, 6], [2, 6], [3, 6]];
 function pilot(dt) {
   demo += dt;
-  const P = G.P.p; let best = null, bd = 1e9;
-  for (const f of G.foes) if (f.present && f.r[1] < 60) { const d = Math.abs(f.p[0] - P[0]) + Math.abs(f.r[1] - 20) * 0.4; if (d < bd) { bd = d; best = f; } }
+  const P = G.P.p, d = (G.helper ||= Object.assign(Object.create(Director.prototype), { G }));
   if (!G.motion && demo > (G.nextT || 6)) { const i = (G.tour = ((G.tour ?? -1) + 1) % TOUR.length); G.foldTo(TOUR[i][0], 6); G.nextT = demo + 6 + TOUR[i][1]; }
-  if (demo > (G.nextW || 2)) {
-    G.nextW = demo + 4.2; const s = (Director.prototype), d = { G, at: s.at, vee: s.vee, sweep: s.sweep, helix: s.helix }, n = (G.wave = (G.wave || 0) + 1) % 5;
-    if (n === 1) d.vee('glome', 5, { y: 27, h: 9, stay: 7 }); else if (n === 2) d.at('ring', { x: -4, h: 9, y: 100, drift: 12 }); else if (n === 3) d.sweep('glome', 6, 1, 9); else if (n === 4) { d.at('keep', { x: 5, y: 26, h: 8, stay: 8 }); d.at('shell', { x: -6, y: 30, h: 11, stay: 8 }); } else d.helix('bead', 12, { y: 28, h: 9, rad: 4.5, stay: 7 });
+  if (demo > (G.nextW || 1.6)) {
+    G.nextW = demo + (G.foes.length > 9 ? 2 : 4.6); const n = G.foes.length > 9 ? -1 : (G.wave = (G.wave ?? -1) + 1) % 5;
+    if (n === 0) d.around('glome', 7, { r: 24, h: 8, v: 5 }); else if (n === 1) { d.at('ring', { r: 17, a: 0.3, h: 9 }); d.at('keep', { r: 18, a: -0.6, h: 7 }); } else if (n === 2) d.worm(14, { r: 28, a: 0.8, h: 9 }); else if (n === 3) { d.at('shell', { r: 16, a: 0.4, h: 10 }); d.pack('glome', 6, { r: 25, a: -1, h: 8 }); } else d.flock('glome', 16, { h: 9 });
   }
-  const h = 8.5 + 1.8 * Math.sin(demo * 0.5), g = Math.max(G.land.ground(P[0], P[1] + 8, P[3]), G.land.ground(P[0], P[1] + 16, P[3])) + 2.5;
-  return { mx: clamp(((best ? best.p[0] * 0.75 : 0) * 0.6 + 3 * Math.sin(demo * 0.42) - P[0]) * 0.13, -0.8, 0.8), my: G.a[2] > 0.5 ? clamp((Math.max(h, g) - P[2]) * 0.3, -1, 1) : 0, ws: G.a[3] > 0.5 ? 0.55 * Math.sin(demo * 0.33) : 0, dial: 0, goto: 0, dash: false, fire: !!best, aim: null };
+  // a wide slow loop through the valley, giving way to whatever gets too close
+  let x = 25 * Math.sin(demo * 0.19) - P[0], y = 25 * Math.sin(demo * 0.27 + 1.2) - P[1]; const l = Math.max(9, Math.hypot(x, y)); x /= l; y /= l;
+  for (const f of G.foes) if (f.present && !f.dead) { const a = P[0] - f.p[0], b = P[1] - f.p[1], q = Math.hypot(a, b) || 1, r = f.R + 6; if (q < r) { x += (a / q) * 1.6 * (1 - q / r); y += (b / q) * 1.6 * (1 - q / r); } }
+  return { mx: 0.7 * (x * G.R[0] + y * G.R[1]), my: 0.7 * (x * G.F[0] + y * G.F[1]), ws: G.a[3] > 0.5 ? 0.55 * Math.sin(demo * 0.33) : 0, dial: 0, goto: 0, dash: false, fire: true, aim: null };
 }
 function caption() {
   const v = G.vd, r = Math.round(v), at = Math.abs(v - r) < 0.03;
@@ -70,8 +71,8 @@ function begin(i = 0, endless = false) {
   setTimeout(() => launch(i, endless), 520);
 }
 function launch(i, endless, seed = 1884 + ((Math.random() * 400) | 0)) {
-  G = new Sim(seed); fx = new Fx(); D = new Director(G, ui, i, endless); G.jump(endless ? 3 : PLATES[i].dim);
-  if (i || endless) { G.P.p[2] = 8; for (let k = 1; k <= Math.min(i, 5); k++) handout(); }
+  const p = PLATES[i]; G = new Sim(seed, p.land, p.opts); G.season = G.P.p[3] = endless ? 0 : p.season || 0; fx = new Fx(); D = new Director(G, ui, i, endless); G.jump(endless ? 3 : p.dim);
+  if (i || endless) { G.P.base = 7; for (let k = 1; k <= Math.min(i, 5); k++) handout(); }
   ui.G = G; ui.D = D; ui.held = false; ui.clear(); ui.was = {}; ov.trace.length = 0; ov.filled = 0; clip = clipTo = 1; state = 'play';
   body.className = 'play' + (input.touch ? ' touch' : ''); $('end').hidden = true; $('veil').classList.remove('on');
 }
@@ -81,7 +82,7 @@ function handout() { const pool = D.constructor.TOOLS.filter((t) => (D.tools[t.i
 function revive() {
   // the same flight goes on from the head of the plate you were on
   $('end').hidden = true; body.classList.remove('over'); state = 'play';
-  const P = G.P; P.alive = true; P.hp = P.hpMax; P.inv = 3; P.oy = 0; P.v = [0, 0, 0, 0]; G.foes = []; G.bolts = []; G.shots = []; G.pull = 0; G.point = 0; G.tension = 1; G.continues++; G.freeTension = false; G.motion = null; G.eyeTarget = 0;
+  const P = G.P; P.alive = true; P.hp = P.hpMax; P.inv = 3; P.v = [0, 0, 0, 0]; G.foes = []; G.bolts = []; G.shots = []; G.pull = 0; G.point = 0; G.tension = 1; G.continues++; G.freeTension = false; G.motion = null; G.eyeTarget = 0;
   const old = D, i = Math.max(0, Math.min(PLATES.length - 1, old.i)); D = new Director(G, ui, old.endless || old.won ? 0 : i, old.endless || old.won); D.tools = old.tools; ui.D = D; ui.clear();
 }
 
@@ -141,9 +142,8 @@ function tick(dtr) {
   else if (state !== 'pause') {
     input.target = G.tide + G.pull; input.openW = G.a[3] > 0.25;
     const inp = input.sample(dtr);
-    // on the page the craft moves a little further than the finger; in space, where it is nearer, a little further still
-    if (inp.drag) { const k = lerp(1.35 / pageView(innerWidth, innerHeight).s, innerHeight > innerWidth ? 0.088 : 0.10, painter.u || 0); inp.drag[0] *= k; inp.drag[1] *= k; }
-    if (state === 'play' && G.P.alive) { if (!input.touch && input.mouse.seen && G.a[1] > 0.05) inp.aim = painter.aim(input.mouse.x, input.mouse.y, G); } else { inp.mx = inp.my = inp.ws = inp.dial = inp.goto = 0; inp.dash = inp.fire = false; inp.drag = inp.wdrag = null; }
+    ui.aiming = input.aiming() && G.a[1] > 0.3;
+    if (state === 'play' && G.P.alive) { if (ui.aiming) { inp.aim = painter.aim(input.mouse.x, input.mouse.y, G); inp.pick = painter.pick(input.mouse.x, input.mouse.y, G); } } else { inp.mx = inp.my = inp.ws = inp.dial = inp.goto = 0; inp.dash = inp.fire = false; inp.wdrag = null; }
     advance(dtr, inp);
     if (state === 'play' && !G.P.alive && (over += dtr) > 2.3) { over = 0; finish(false); }
   }

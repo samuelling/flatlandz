@@ -46,14 +46,15 @@ function cross(P, u, v) {
   QX = M[0] * x + M[1] * y + M[2] * z; QY = M[3] * x + M[4] * y + M[5] * z;
 }
 
-/** Where the line x = X runs through a run of segments: sorted y intervals inside the solid. */
-export function lineCut(bag, from, to, X, out) {
+/** Where the line through (px, py) along F runs through a run of segments: sorted intervals inside the solid, measured along F from that point. */
+export function lineCut(bag, from, to, px, py, F, out) {
   out.length = 0;
-  const c = [];
+  const c = [], A = bag.a, fx = F[0], fy = F[1];
   for (let i = from * 4; i < to * 4; i += 4) {
-    const x0 = bag.a[i], x1 = bag.a[i + 2];
-    if ((x0 > X) === (x1 > X)) continue;
-    c.push([bag.a[i + 1] + ((X - x0) / (x1 - x0)) * (bag.a[i + 3] - bag.a[i + 1]), x1 > x0 ? 1 : -1]);
+    const ax = A[i] - px, ay = A[i + 1] - py, bx = A[i + 2] - px, by = A[i + 3] - py, x0 = ax * fy - ay * fx, x1 = bx * fy - by * fx;
+    if ((x0 > 0) === (x1 > 0)) continue;
+    const y0 = ax * fx + ay * fy, y1 = bx * fx + by * fy;
+    c.push([y0 - (x0 / (x1 - x0)) * (y1 - y0), x1 > x0 ? 1 : -1]);
   }
   c.sort((p, q) => p[0] - q[0]);
   let w = 0, s = 0;

@@ -1,71 +1,14 @@
 // What happens, in order. Each plate is a generator: it yields a number of seconds, or a
 // function to wait on, and the director steps it once a tick.
-import { clamp, lerp, smooth, easeOut, TAU, NAMES } from './core.js';
-import { RECIPES, L } from './land.js';
+//
+// Places are given as a distance and an angle from where you are looking: 0 is ahead of you,
+// a quarter turn is to your right, half a turn behind you.
+import { clamp, lerp, smooth, TAU } from './core.js';
+import { RIM } from './land.js';
 import { SPONGE_D } from './sim.js';
+import { chase, hover, post, dart, swirl, worm, hang, away } from './minds.js';
 
-// ---------------------------------------------------------------- courses, in the frame of the rail:
-// f.r = [x across, distance ahead of the rail, height, offset along w]
-export const go = {
-  hold: (o) => (t, f) => {
-    const r = f.r, e = easeOut(t / (o.in || 2.4)), ph = f.seed * TAU, w = o.f || 0.9, sw = o.sway ?? 2;
-    r[0] = lerp(o.fx ?? o.x * 1.7, o.x, e) + sw * e * Math.sin(t * w + ph);
-    r[1] = lerp(o.far || 110, o.y, e) + 2 * Math.sin(t * 0.7 + ph * 2);
-    r[2] = lerp(o.fh ?? o.h + 4, o.h, e) + (o.bob ?? 1.1) * Math.sin(t * w * 1.3 + ph * 1.7);
-    r[3] = o.w || 0;
-    const k = t - (o.stay || 10);
-    if (k > 0) { r[1] += 16 * k * k; r[2] += 2.5 * k * k; return r[1] > 125; }
-    return false;
-  },
-  // crosses in front of you along a curve
-  sweep: (o) => (t, f) => {
-    const u = t / (o.dur || 5.5), v = 1 - u, r = f.r;
-    for (let i = 0; i < 3; i++) r[i] = v * v * v * o.a[i] + 3 * v * v * u * o.b[i] + 3 * v * u * u * o.c[i] + u * u * u * o.d[i];
-    r[3] = o.w || 0;
-    return u > 1;
-  },
-  helix: (o) => (t, f) => {
-    const r = f.r, e = easeOut(t / 2.2), g = t * (o.spin || 1.5) + o.phase, R = o.rad * e;
-    r[0] = o.x + R * Math.cos(g) + (o.drift || 0) * Math.sin(t * 0.5);
-    r[1] = lerp(115, o.y, e);
-    r[2] = o.h + R * Math.sin(g);
-    r[3] = (o.wr || 0) * Math.sin(g * 0.5) + (o.w || 0);
-    const k = t - (o.stay || 10);
-    if (k > 0) { r[1] += 16 * k * k; return r[1] > 125; }
-    return false;
-  },
-  // a flock: everyone on the same knotted curve, each a little behind the last
-  flock: (o) => (t, f) => {
-    const r = f.r, g = t * (o.v || 0.95) + o.k * (o.gap || 0.2) + (o.ph || 0), e = easeOut(t / 2.8), k = t - (o.stay || 11);
-    r[0] = (o.x || 0) + (o.ax || 11) * Math.sin(g) * e + (1 - e) * (o.from || 0);
-    r[1] = lerp(118 + o.k * 1.2, o.y + (o.ay || 7) * Math.sin(g * 0.71 + 2), e);
-    r[2] = (o.h ?? 9) + (o.ah || 4) * Math.sin(g * 1.53 + 1);
-    r[3] = (o.w || 0) + (o.aw || 0) * Math.sin(g * 0.6 + 0.5);
-    if (k > 0) { r[1] += 13 * k * k; r[2] += 3 * k * k; return r[1] > 125; }
-    return false;
-  },
-  // drifts at you and past
-  drift: (o) => (t, f) => {
-    f.r[0] = o.x + (o.sway || 0) * Math.sin(t * 0.8 + f.seed * 6); f.r[1] = (o.far || 110) - (o.v || 14) * t; f.r[2] = o.h; f.r[3] = o.w || 0;
-    return f.r[1] < -14;
-  },
-  // takes aim, then throws itself
-  dive: (o) => (t, f, G, dt) => {
-    const r = f.r, P = G.P.p, wait = (o.in || 1.6) + (o.wait || 1.1);
-    if (t < wait) {
-      const e = easeOut(t / (o.in || 1.6));
-      r[0] = lerp(o.x * 2.2, o.x, e); r[1] = lerp(o.far || 95, o.y, e); r[2] = lerp(o.h + 9, o.h, e); r[3] = o.w || 0;
-      const d = [P[0] - f.p[0], P[1] - f.p[1] + 1, P[2] - f.p[2]], l = Math.hypot(...d) || 1;
-      f.dir = d.map((c) => c / l); f.charge = smooth(o.in || 1.6, wait, t); f.spin = 2 + 10 * f.charge;
-      return false;
-    }
-    if (!f.lock) { f.lock = f.dir.slice(); G.ev('dive', { p: f.p.slice() }); }
-    for (let i = 0; i < 3; i++) r[i] += f.lock[i] * (o.v || 44) * dt;
-    return r[1] < -14;
-  },
-};
-
-const wait = (s) => (dt) => (s -= dt) <= 0;
+const wait = (s) => (dt) => (s -= dt) <= 0, PI = Math.PI;
 
 // ---------------------------------------------------------------- instruments you can pick up
 export const TOOLS = [
@@ -79,64 +22,71 @@ export const TOOLS = [
   { id: 'graze', name: 'Wide margins', text: 'Near misses count from further off.', max: 2, on: (m) => { m.graze *= 1.4; } },
   { id: 'pulse', name: 'Compass', text: 'Arriving clears a wider circle.', max: 2, on: (m) => { m.pulse *= 1.5; } },
   { id: 'chain', name: 'Footnotes', text: 'What you break cracks its neighbours.', max: 2, on: (m) => { m.chain++; } },
-  { id: 'dash', name: 'Quick turn', text: 'The roll comes back far sooner.', max: 1, on: (m) => { m.dash = 1.8; } },
+  { id: 'dash', name: 'Quick turn', text: 'You can roll again far sooner.', max: 1, on: (m) => { m.dash = 1.8; } },
   { id: 'hull', name: 'New binding', text: 'One more hull, and all repaired.', max: 3, on: (m, G) => { G.P.hpMax++; G.P.hp = G.P.hpMax; } },
 ];
 
 // ================================================================ the plates
 export const PLATES = [
-  { no: 'I', name: 'Lineland', dim: 1, land: 'shallows', season: 0, speed: 17, *run(d) {
+  { no: 'I', name: 'Lineland', dim: 1, gentle: true, land: 'meadow', opts: { arch: [-29, 21] }, *run(d) {
     const G = d.G;
     G.reach = [1, 1];
-    yield 2.4;
+    yield 2.2;
     d.say('One axis. Whatever you meet is a stretch of the line.', 5);
-    d.hint('W and S move you along the line. You fire by yourself.', 'Drag on the left to move along the line. You fire by yourself.');
-    yield 1.2;
-    d.at('glome', { y: 24, hp: 18 });
-    yield d.clear(8);
-    d.at('glome', { y: 21, hp: 14 }); d.at('glome', { y: 30, hp: 14, delay: 0.5 }); d.at('glome', { y: 26, hp: 14, delay: 1.1 });
-    yield d.clear(8);
+    d.hint('W and S move you along the line. You fire by yourself.', 'Your left thumb moves you along the line, up and down. You fire by yourself.');
+    yield 1;
+    d.at('glome', { r: 25, hp: 20, v: 4 });
+    yield d.clear(9);
+    d.at('glome', { r: 24, hp: 14, v: 5 }); d.at('glome', { r: 28, hp: 14, v: 5, delay: 0.7 });
+    yield 2.6;
+    d.say('A line has two ends.', 4);
+    d.at('glome', { r: 23, a: PI, hp: 16, v: 5 }); d.at('glome', { r: 27, a: PI, hp: 16, v: 5, delay: 0.8 });
+    yield d.clear(10);
     d.say('A ring, on a line, is two strokes.', 4);
-    d.at('ring', { y: 28, hid: 0, hp: 44 });
-    yield d.clear(7);
+    d.at('ring', { r: 24, hid: 0, hp: 46, mind: chase({ v: 3.4, weave: 0 }) });
+    yield d.clear(9);
     d.say('There is no going round anything here. Only through.', 4.5);
     d.hint('Space rolls you through whatever is coming.', 'Tap to roll through whatever is coming.', 9);
-    yield 1;
-    d.at('shard', { y: 34, dive: 1, hp: 200 }); d.at('shard', { y: 34, dive: 1, hp: 200, delay: 2.3 });
-    yield d.clear(8);
-    d.at('urchin', { y: 34, hp: 90, stay: 9, fire: { kind: 'aim', every: 1.35, first: 1.6, sp: 19 } });
+    yield 0.8;
+    d.at('shard', { r: 22, hp: 200, mind: dart({ first: 0.9, once: true }) }); d.at('shard', { r: 22, a: PI, hp: 200, delay: 2.4, mind: dart({ first: 0.9, once: true }) });
     yield d.clear(10);
+    d.at('urchin', { r: 26, hp: 90, mind: hover({ d: 20 }), fire: { kind: 'aim', every: 1.35, first: 1.6, sp: 15 } });
+    yield d.clear(11);
     d.say('And one shot goes through everything.', 4);
-    d.column('glome', 11, { y: 16, gap: 4.2, stay: 10, hp: 30 });
-    yield d.clear(9);
+    for (let i = 0; i < 12; i++) d.at('glome', { r: 22 + (i >> 1) * 1.2, a: i % 2 ? PI : 0, hp: 26, v: 4.4, delay: (i >> 1) * 0.5 });
+    yield d.clear(15);
     yield 0.4;
     d.say('Now the line turns out to be a slit in something wider.', 6);
     G.foldTo(2, 7);
     yield () => G.vd > 1.93;
   } },
 
-  { no: 'II', name: 'Flatland', dim: 2, land: 'meadow', season: 0, speed: 19, *run(d) {
+  { no: 'II', name: 'Flatland', dim: 2, land: 'meadow', opts: { arch: [-29, 21] }, *run(d) {
     const G = d.G;
     G.reach = [2, 2];
     yield 1.6;
-    d.say('You are a cross-section now, and so is everything else.', 5);
-    d.hint('W A S D to fly. The mouse aims. Space rolls you clear.', 'Drag on the left to fly. Tap to roll clear.');
-    d.vee('glome', 7, { y: 24, hp: 3, fire: { kind: 'aim', every: 3.2, first: 2.4 } });
-    yield d.thin(1, 8);
-    d.sweep('glome', 8, 1); yield 1.4; d.sweep('glome', 8, -1);
-    yield d.thin(3, 7);
+    d.say('You are a cross-section now, and so is everything else. Go where you like.', 5);
+    d.hint('W A S D to fly. You find your own targets, or aim with the mouse. Space rolls you clear.', 'Your left thumb flies you anywhere. You find your own targets. Tap to roll clear.');
+    yield 1.4;
+    d.around('glome', 6, { r: 24, hp: 3, v: 5.5, guns: 3, fire: { kind: 'aim', every: 3.4, first: 2.4 } });
+    yield d.thin(1, 11);
+    d.say('The hatched shapes are hills. They are walls to you, and they stop a shot.', 5.5);
+    d.pack('glome', 8, { r: 26, a: 2.1 }); yield 1.8; d.pack('glome', 8, { r: 26, a: -2.1 });
+    yield d.thin(3, 11);
     d.say('One ring, cut, is two discs that move as one. Fly between them.', 5);
-    for (let i = 0; i < 4; i++) d.at('ring', { x: [-5, 5, -2, 6][i], y: 95 + i * 24, drift: 13 });
-    d.at('shard', { x: -11, y: 36, dive: 1, delay: 2 }); d.at('shard', { x: 11, y: 36, dive: 1, delay: 3 });
-    yield d.thin(1, 10);
-    d.flock('glome', 18, { y: 27, ax: 12, stay: 9, fire: 5 });
-    yield d.thin(5, 8);
-    d.at('urchin', { x: -8, y: 25, stay: 13, fire: { kind: 'burst', n: 22, every: 2.3, first: 1.4, sp: 13 } });
-    d.at('urchin', { x: 8, y: 29, stay: 13, fire: { kind: 'burst', n: 22, every: 2.3, first: 2.5, sp: 13 } });
-    yield 2; d.helix('bead', 14, { y: 31, rad: 9, stay: 8 });
-    yield d.clear(14);
+    for (let i = 0; i < 3; i++) d.at('ring', { r: 16, a: [-0.8, 0.8, PI][i], delay: i * 0.9 });
+    d.at('shard', { r: 22, a: -1.6, delay: 2.4 }); d.at('shard', { r: 22, a: 1.6, delay: 3.4 });
+    yield d.thin(1, 15);
+    d.flock('glome', 18, { guns: 5 });
+    yield d.thin(5, 11);
+    d.say('Keep moving.', 3);
+    yield* d.crowd(15, { n: 6, shards: 1 });
+    d.at('urchin', { r: 21, a: -1.1, fire: { kind: 'burst', n: 24, every: 2.6, first: 1.6, sp: 10 } });
+    d.at('urchin', { r: 21, a: 2.0, fire: { kind: 'burst', n: 24, every: 2.6, first: 2.9, sp: 10 } });
+    yield 2.4; d.worm(15, { r: 30, a: 0.4 });
+    yield d.clear(18);
     // the lesson of the game: closed here is open one dimension up
-    const keep = d.at('keep', { x: 0, y: 23, sway: 6, stay: 60, hp: 7, fire: { kind: 'fan', n: 7, every: 2.4, first: 2.5, sp: 14 } });
+    const keep = d.at('keep', { r: 15, a: 0, hp: 7, fire: { kind: 'fan', n: 7, every: 2.5, first: 2.8, sp: 11 } });
     yield 3;
     d.say('Closed, all the way round. Nothing in this plane gets in.', 4.5);
     yield 3;
@@ -153,45 +103,47 @@ export const PLATES = [
     G.freeTension = false;
   } },
 
-  { no: 'III', name: 'Spaceland', dim: 3, land: 'meadow', next: 'forest', season: 0, speed: 23, *run(d) {
+  { no: 'III', name: 'Spaceland', dim: 3, land: 'meadow', opts: { arch: [-29, 21] }, *run(d) {
     const G = d.G;
     G.reach = [2, 3];
-    d.feature('arch');
-    yield 1.2;
-    d.say('The page was a sheet lying in this.', 5);
-    d.hint('W and S are height now. Space still rolls you clear.', 'Up and down are height now. Tap still rolls you clear.');
-    d.vee('glome', 9, { y: 30, h: 9, fire: { kind: 'aim', every: 3.2, first: 2.2 } });
-    yield d.thin(2, 8);
-    d.sweep('glome', 9, 1, 6); yield 1.3; d.sweep('glome', 9, -1, 11);
-    yield d.thin(3, 7);
-    d.flock('glome', 26, { y: 28, h: 9.5, stay: 11, fire: 6 });
-    yield d.thin(6, 11);
+    yield 1;
+    d.say('The page was a sheet lying in this. What was a wall is something to fly over.', 6);
+    d.hint('You find your own height. Space takes you up and over.', 'You find your own height. Tap to go up and over.');
+    yield 1.4;
+    d.around('glome', 9, { r: 27, arc: 4.4, h: 9, guns: 3, fire: { kind: 'aim', every: 3.2, first: 2.2 } });
+    yield d.thin(2, 10);
+    d.pack('glome', 9, { r: 28, a: 1.7, h: 8 }); yield 1.6; d.pack('glome', 9, { r: 28, a: -1.7, h: 11 });
+    yield d.thin(3, 11);
+    d.flock('glome', 24, { h: 9.5, guns: 6 });
+    yield d.thin(6, 13);
     d.say('Thread them.', 3);
-    for (let i = 0; i < 5; i++) d.at('ring', { x: [-6, 2, 8, 0, -7][i], h: [7, 11, 7, 12, 8][i], drift: 15, y: 100 + i * 22 });
+    for (let i = 0; i < 4; i++) d.at('ring', { r: 17, a: [-0.7, 0.6, 2.2, -2.3][i], h: [8, 10, 8, 11][i], delay: i * 0.6 });
     yield 3;
-    for (let i = 0; i < 4; i++) d.at('shard', { x: [-10, 10, -4, 5][i], h: [11, 11, 14, 6][i], y: 35, dive: 1, delay: i * 0.6 });
-    yield d.thin(2, 9);
+    for (let i = 0; i < 4; i++) d.at('shard', { r: 23, a: [-1.2, 1.2, 2.8, -2.4][i], h: [10, 11, 13, 7][i], delay: i * 0.6 });
+    yield d.thin(2, 13);
     // folding down is an attack
     G.reach = [1, 3]; G.freeTension = true;
-    d.column('glome', 12, { x: 2, h: 8, y: 18, gap: 4, stay: 26, hp: 9, sway: 0 });
-    yield 2.4;
-    d.say('Twelve in a row, and tougher. On a line they are one target.', 5);
-    d.hint('Press 1 to shut the world down to your line of fire. Then 3.', 'Flick down twice on the right, to 1, and shut the world to your line of fire. Then back up.', 14);
+    d.around('glome', 16, { r: 22, h: 8, hp: 9, v: 3.6, gap: 0.08 });
+    yield 2;
+    d.say('They are on every side of you. On a line there are only two sides.', 5.5);
+    d.hint('Press 1 and shut the world to a line. They fall into it, and one shot goes through them all. Then 3.', 'Flick down twice on the right, to 1. They fall into line, and one shot goes through them all. Then back up.', 14);
     yield d.any(d.clear(26), wait(26));
     d.unhint();
     if (G.pull < -0.2) G.pull = 0;
     G.freeTension = false;
     yield 1.4;
+    d.say('Again, and this time it costs you. Every one you break winds the spring back up.', 6);
+    yield* d.crowd(20, { n: 7 });
     // folding down is a shelter
-    d.at('urchin', { x: -8, h: 11, y: 30, stay: 16, fire: { kind: 'burst', n: 44, every: 1.9, first: 1.6, sp: 15 } });
-    d.at('urchin', { x: 8, h: 7, y: 32, stay: 16, fire: { kind: 'burst', n: 44, every: 1.9, first: 2.5, sp: 15 } });
-    yield 2.4;
+    d.at('urchin', { r: 20, a: -0.8, h: 11, fire: { kind: 'burst', n: 46, every: 2, first: 1.8, sp: 11 } });
+    d.at('urchin', { r: 22, a: 1.1, h: 7, fire: { kind: 'burst', n: 46, every: 2, first: 2.7, sp: 11 } });
+    yield 2.6;
     d.say('Too much to read? Only what crosses your page can touch you.', 5.5);
     d.hint('Press 2 to go flat for a moment. The red mark is you, the grey one is the tide.', 'Flick down to 2 for a moment. The red mark is you, the grey one is the tide.', 9);
-    d.flock('glome', 14, { y: 33, h: 9, stay: 9, gap: 0.3 });
-    yield d.clear(17);
+    d.flock('glome', 14, { h: 9 });
+    yield d.clear(19);
     // closed in space, open beside it
-    const sh = d.at('shell', { x: 0, h: 9, y: 24, sway: 4, stay: 70, hp: 8, fire: { kind: 'cone', n: 7, every: 2.4, first: 2.6, sp: 16 } });
+    const sh = d.at('shell', { r: 17, a: 0, h: 9, hp: 8, fire: { kind: 'cone', n: 7, every: 2.5, first: 2.8, sp: 12 } });
     yield 3;
     d.say('Closed on every side. There is no above to this one.', 4.5);
     yield 2.6;
@@ -208,51 +160,47 @@ export const PLATES = [
     G.freeTension = false;
   } },
 
-  { no: 'IV', name: 'Hyperland', dim: 4, land: 'forest', season: 0, speed: 23, *run(d) {
+  { no: 'IV', name: 'Hyperland', dim: 4, land: 'forest', *run(d) {
     const G = d.G;
     G.reach = [1, 4];
-    d.feature('wall', { a: [1, 1, 0] });
-    yield 1.4;
+    yield 0.8;
     d.say('One more way to move. To your left is the valley\u2019s winter, to your right its autumn.', 6.5);
     d.hint('Q and E slide you along w.', 'Drag sideways on the right to slide along w.');
-    yield 1.6;
-    for (const [w, x] of [[3.2, 5], [-3.2, -5], [3.2, 0]]) { d.vee('glome', 7, { x, y: 28, h: 9, w, gap: 3, stay: 12, fire: { kind: 'aim', every: 3.6, first: 3 } }); yield 2.6; }
+    yield 1.8;
+    for (const [w, a] of [[3.2, 0.5], [-3.2, -0.5], [3.2, PI]]) { d.pack('glome', 7, { r: 26, a, h: 9, w, guns: 3, fire: { kind: 'aim', every: 3.6, first: 3 } }); yield 2.8; }
     d.say('A wash is a body beside you along w. Slide until it is solid.', 5);
-    yield d.thin(4, 11);
-    d.flock('glome', 24, { y: 28, h: 9.5, aw: 4, stay: 11, fire: 6 });
-    yield d.thin(5, 11);
-    d.helix('bead', 18, { y: 28, h: 9, rad: 5, wr: 3, stay: 11 });
-    yield d.thin(4, 10);
-    const y0 = d.wallAt();
-    if (y0) {
-      yield d.any(() => y0 - G.Y < 200, wait(9));
-      d.say('This ridge is there in summer and in winter. Not in autumn.', 6);
-      d.hint('Slide toward autumn with E, or climb over it.', 'Drag right, toward autumn, or climb over it.', 7);
-      yield d.any(() => G.Y > y0 + 6, wait(12));
-    }
-    d.at('shell', { x: -6, h: 9, y: 25, stay: 26, fire: { kind: 'cone', n: 7, every: 2.8, first: 2, sp: 16 } });
-    d.at('shell', { x: 6, h: 11, y: 28, stay: 26, delay: 1.2, fire: { kind: 'cone', n: 7, every: 2.8, first: 3, sp: 16 } });
-    yield 3;
-    for (let i = 0; i < 4; i++) d.at('shard', { x: [0, 10, -10, 4][i], h: [13, 6, 8, 12][i], y: 34, dive: 1, delay: i * 0.8 });
-    yield 3; d.sweep('glome', 9, 1, 8);
-    yield d.clear(22);
+    yield d.thin(4, 13);
+    d.flock('glome', 24, { h: 9.5, aw: 4, guns: 6 });
+    yield d.thin(5, 13);
+    d.worm(18, { r: 30, a: 1.2, h: 9, wr: 3 });
+    yield d.thin(4, 12);
+    for (let i = 0; i < 4; i++) d.at('shard', { r: 23, a: [0, 1.7, -1.7, PI][i], h: [12, 7, 8, 12][i], w: [0, 2.4, -2.4, 0][i], delay: i * 0.8 });
+    yield 2.6; d.pack('glome', 9, { r: 27, a: 2.4, h: 8 });
+    yield d.thin(3, 13);
+    yield* d.crowd(20, { n: 7, w: 2.6, hp: 2.4 });
+    d.at('shell', { r: 18, a: -0.6, h: 9, fire: { kind: 'cone', n: 7, every: 2.9, first: 2.2, sp: 12 } });
+    d.at('shell', { r: 20, a: 0.8, h: 11, delay: 1.2, fire: { kind: 'cone', n: 7, every: 2.9, first: 3.2, sp: 12 } });
+    yield 4;
+    d.around('glome', 10, { r: 27, h: 9, guns: 4, fire: { kind: 'aim', every: 3.4, first: 2.6 } });
+    yield d.clear(26);
   } },
 
-  { no: 'V', name: 'The Edge', dim: 3, land: 'pinewood', season: 5, speed: 21, *run(d) {
+  { no: 'V', name: 'The Edge', dim: 3, land: 'pinewood', season: 5, *run(d) {
     const G = d.G;
     G.reach = [2, 3];
     G.ride(2.5);
     yield 3.2;
     d.say('Two and a half dimensions. The page has risen like water, and you have only so much thickness above it.', 7);
     yield 1.4;
-    d.vee('glome', 9, { y: 27, h: 7, fire: { kind: 'aim', every: 2.8, first: 2 } });
-    yield d.thin(2, 9);
-    d.sweep('glome', 8, 1, 7); yield 1.2; d.sweep('glome', 8, -1, 7);
-    yield d.thin(4, 7);
-    for (const [x, y, w] of [[-7, 24, 0], [7, 27, 0.8], [0, 31, 1.6]]) d.at('keep', { x, y, h: 6.5, stay: 19, delay: w, fire: { kind: 'fan', n: 6, every: 2.6, first: 2 + w * 0.5, sp: 15 } });
-    yield 3; d.flock('glome', 20, { y: 32, h: 8, ah: 2.5, stay: 11, fire: 7 });
-    yield d.thin(2, 18);
-    const sp = d.at('sponge', { x: 0, y: 28, h: 7.5, sway: 5, stay: 80, hp: 42, fire: { kind: 'fan', n: 9, every: 2.3, first: 3, sp: 15, gap: 0.18 } });
+    d.around('glome', 9, { r: 25, arc: 4, h: 7, guns: 3, fire: { kind: 'aim', every: 2.9, first: 2 } });
+    yield d.thin(2, 11);
+    d.pack('glome', 8, { r: 27, a: 1.6, h: 7 }); yield 1.4; d.pack('glome', 8, { r: 27, a: -1.9, h: 7 });
+    yield d.thin(4, 10);
+    for (const [r, a, w] of [[16, -0.9, 0], [18, 0.7, 0.8], [17, 2.6, 1.6]]) d.at('keep', { r, a, h: 6.5, delay: w, fire: { kind: 'fan', n: 6, every: 2.7, first: 2.2 + w * 0.5, sp: 12 } });
+    yield 3; d.flock('glome', 18, { h: 8, ah: 2.2, guns: 7 });
+    yield d.thin(2, 21);
+    yield* d.crowd(18, { n: 7, hp: 2.8 });
+    const sp = d.at('sponge', { r: 15, a: 0, h: 7.5, hp: 42, fire: { kind: 'fan', n: 9, every: 2.5, first: 3.2, sp: 11.5, gap: 0.19 } });
     d.mark(SPONGE_D);
     yield 2.6;
     d.say('A sponge with holes in its holes. It is more than a surface and less than a solid: its dimension is 2.73.', 7);
@@ -260,85 +208,87 @@ export const PLATES = [
     d.hint('Scroll the dial until the red mark sits on 2.73. Only then can you touch it.', 'Drag slowly on the right until the red mark sits on 2.73. Only then can you touch it.', 30);
     yield d.any(() => sp.dead, wait(45));
     d.mark(0); d.unhint();
-    if (!sp.dead) sp.path = go.hold({ x: 0, y: 28, h: 8, stay: 0.1, in: 0.1 });
+    if (!sp.dead) sp.mind = hover({ stay: 0.01 });
     G.freeTension = false;
     yield 1.2;
     G.foldTo(3, 4);
     yield 3.5;
   } },
 
-  { no: 'VI', name: 'Tides', dim: 3, land: 'stacks', season: -5, speed: 25, *run(d) {
+  { no: 'VI', name: 'Tides', dim: 3, land: 'stacks', opts: { crater: [19, 17] }, season: -5, *run(d) {
     const G = d.G;
     G.reach = [1, 4];
     G.tideBetween(2, 3, 19);
     yield 1.6;
     d.say('Now the dimension will not hold still. It ebbs to the page and floods back.', 6);
     yield 1.2;
-    d.vee('glome', 9, { y: 27, h: 8, fire: { kind: 'aim', every: 2.6, first: 2 } });
-    yield d.thin(2, 8);
-    for (const [x, y, w] of [[-8, 24, 0], [8, 27, 0.6]]) d.at('keep', { x, y, h: 7, stay: 22, delay: w, fire: { kind: 'fan', n: 7, every: 2.4, first: 2 + w, sp: 16 } });
+    d.around('glome', 10, { r: 26, h: 8, guns: 3, fire: { kind: 'aim', every: 2.8, first: 2 } });
+    yield d.thin(2, 11);
+    for (const [r, a, w] of [[16, -0.8, 0], [18, 1.0, 0.6], [18, 2.9, 1.2]]) d.at('keep', { r, a, h: 7, delay: w, fire: { kind: 'fan', n: 7, every: 2.6, first: 2.2 + w, sp: 12.5 } });
     yield 3;
     d.say('Closed at low water, open at high. Or pull it open yourself.', 5);
-    d.flock('glome', 22, { y: 31, h: 9, stay: 12, fire: 6 });
-    yield d.thin(2, 19);
-    d.helix('bead', 20, { y: 26, h: 8.5, rad: 6, stay: 11 });
+    d.flock('glome', 20, { h: 9, guns: 6 });
+    yield d.thin(2, 23);
+    d.worm(20, { r: 30, a: -1.4, h: 8.5, v: 11 });
     yield 2.4;
-    for (let i = 0; i < 6; i++) d.at('shard', { x: [-10, 10, -5, 5, -12, 12][i], h: 10 + (i % 3) * 2, y: 35, dive: 1, delay: i * 0.6 });
-    yield d.thin(3, 11);
-    d.column('glome', 14, { x: -3, h: 8, y: 17, gap: 3.6, stay: 13, hp: 11, sway: 0 });
-    d.at('urchin', { x: 9, h: 10, y: 30, stay: 13, fire: { kind: 'burst', n: 34, every: 2.3, first: 2, sp: 15 } });
-    yield d.thin(1, 14);
-    d.at('shell', { x: 0, h: 9, y: 25, stay: 24, hp: 12, fire: { kind: 'cone', n: 9, every: 2.4, first: 2, sp: 17 } });
-    d.at('urchin', { x: -9, h: 9, y: 30, stay: 20, fire: { kind: 'burst', n: 34, every: 2.4, first: 2.5, sp: 15 } });
-    d.at('urchin', { x: 9, h: 9, y: 30, stay: 20, fire: { kind: 'burst', n: 34, every: 2.4, first: 3.7, sp: 15 } });
-    yield 5; d.sweep('glome', 9, -1, 8);
-    yield d.clear(19);
+    for (let i = 0; i < 6; i++) d.at('shard', { r: 23, a: (i / 6) * TAU, h: 9 + (i % 3) * 2, delay: i * 0.6 });
+    yield d.thin(3, 14);
+    yield* d.crowd(24, { n: 8, hp: 3, shards: 3 });
+    d.around('glome', 16, { r: 24, h: 8, hp: 11, v: 4 });
+    d.at('urchin', { r: 21, a: 0.6, h: 10, fire: { kind: 'burst', n: 36, every: 2.5, first: 2, sp: 11.5 } });
+    yield d.thin(1, 17);
+    d.at('shell', { r: 17, a: 0, h: 9, hp: 12, fire: { kind: 'cone', n: 9, every: 2.6, first: 2.2, sp: 13 } });
+    d.at('urchin', { r: 21, a: -1.7, h: 9, fire: { kind: 'burst', n: 36, every: 2.6, first: 2.5, sp: 11.5 } });
+    d.at('urchin', { r: 21, a: 1.7, h: 9, fire: { kind: 'burst', n: 36, every: 2.6, first: 3.8, sp: 11.5 } });
+    yield 5; d.pack('glome', 9, { r: 27, a: PI, h: 8 });
+    yield d.clear(24);
     G.foldTo(3, 3);
     yield 2.5;
   } },
 
-  { no: 'VII', name: 'The Eye', dim: 3, land: 'forest', season: 2, eye: true, speed: 21, *run(d) {
+  { no: 'VII', name: 'The Eye', dim: 3, land: 'forest', opts: { no: 1 }, season: 2, eye: true, *run(d) {
     const G = d.G;
     G.reach = [2, 4];
-    yield 2.4;
+    yield 2.2;
     d.say('See as an inhabitant sees. In space, that is a picture.', 5.5);
-    d.hint('V steps outside again whenever you like.', 'The eye button steps outside again whenever you like.');
-    d.vee('glome', 7, { y: 30, h: 8, fire: { kind: 'aim', every: 3.4, first: 3 } });
-    yield d.thin(1, 9);
-    for (let i = 0; i < 4; i++) d.at('ring', { x: [0, -5, 5, 0][i], h: [8, 10, 7, 11][i], y: 100 + i * 26, drift: 13 });
-    yield 4; d.sweep('glome', 8, 1, 8);
-    yield d.thin(3, 8);
-    d.flock('glome', 22, { y: 30, h: 9, ax: 9, stay: 10, fire: 7 });
-    yield d.thin(5, 10);
+    d.hint('You turn toward whatever is nearest. V steps outside again whenever you like.', 'You turn toward whatever is nearest. The eye button steps outside again whenever you like.');
+    d.around('glome', 6, { r: 28, arc: 1.6, h: 8, v: 5.5, guns: 3, fire: { kind: 'aim', every: 3.6, first: 3 } });
+    yield d.thin(1, 12);
+    for (let i = 0; i < 4; i++) d.at('ring', { r: 20 + i * 3, a: [0, -0.5, 0.5, 0][i], h: [8, 10, 7, 11][i], delay: i * 0.8 });
+    yield 4; d.pack('glome', 7, { r: 28, a: 1.2, h: 8, v: 6 });
+    yield d.thin(3, 13);
+    d.flock('glome', 18, { h: 9, rad: 15, guns: 7 });
+    yield d.thin(5, 13);
+    yield* d.crowd(14, { n: 5, hp: 2.4, v: 6.5, shards: 1, every: 3 });
     G.tideBetween(2, 3, 26);
     d.say('And on a page it is one line. Watch the picture close.', 6);
     yield 3;
-    d.vee('glome', 7, { y: 26, h: 8, stay: 12, fire: { kind: 'aim', every: 3.4, first: 3 } });
-    yield d.thin(1, 11);
-    d.at('urchin', { x: 0, h: 8, y: 26, stay: 13, fire: { kind: 'burst', n: 24, every: 2.7, first: 2, sp: 12 } });
-    yield 2.6; d.sweep('glome', 8, -1, 8);
-    yield d.thin(2, 11);
-    d.at('keep', { x: -5, y: 24, h: 7, stay: 17, fire: { kind: 'fan', n: 5, every: 2.8, first: 2, sp: 14 } }); d.at('keep', { x: 5, y: 26, h: 7, stay: 17, delay: 0.8, fire: { kind: 'fan', n: 5, every: 2.8, first: 3, sp: 14 } });
-    yield d.clear(17);
+    d.around('glome', 6, { r: 25, arc: 1.4, h: 8, v: 5, guns: 3, fire: { kind: 'aim', every: 3.6, first: 3 } });
+    yield d.thin(1, 14);
+    d.at('urchin', { r: 21, a: 0, h: 8, fire: { kind: 'burst', n: 24, every: 2.9, first: 2, sp: 9.5 } });
+    yield 2.6; d.pack('glome', 7, { r: 27, a: -1, h: 8, v: 6 });
+    yield d.thin(2, 14);
+    d.at('keep', { r: 17, a: -0.4, h: 7, fire: { kind: 'fan', n: 5, every: 2.9, first: 2.2, sp: 11 } }); d.at('keep', { r: 19, a: 0.4, h: 7, delay: 0.8, fire: { kind: 'fan', n: 5, every: 2.9, first: 3.2, sp: 11 } });
+    yield d.clear(22);
     G.foldTo(3, 3);
     yield 2.4;
   } },
 
-  { no: 'VIII', name: 'The Bulge', dim: 3, land: 'open', season: 0, boss: true, speed: 24, *run(d) {
+  { no: 'VIII', name: 'The Bulge', dim: 3, land: 'open', boss: true, *run(d) {
     const G = d.G;
     G.reach = [1, 4];
-    yield 2.2;
+    yield 1.6;
     d.say('Something has been pushing into this valley from outside it. It has folds of its own.', 6.5);
-    const m = d.boss = G.spawn('mantle', { wave: false, path: (t, f, G2, dt) => {
-      const e = easeOut(t / 6), r = f.r;
-      r[0] = 5 * Math.sin(t * 0.37) * e; r[1] = lerp(190, 33, e) + 3 * Math.sin(t * 0.5); r[2] = lerp(30, 11, e) + 2 * Math.sin(t * 0.61);
-      // it follows you through w, but slowly
-      f.bw = f.bw === undefined ? G2.P.p[3] : f.bw + clamp(G2.P.p[3] - f.bw, -1, 1) * 0.42 * clamp(1 - (t - 50) / 30, 0, 1) * dt;      // and it tires r[3] = f.bw;
+    const m = d.boss = G.spawn('mantle', { wave: false, at: d.spot(40, 0), h: 40, R: 10.5, enter: 0.01, Rw: 2.7, mind: (f, G2, dt, ux, uy, x) => {
+      const e = smooth(0, 6, f.t), r = clamp((x - 20) * 0.35, -2.4, lerp(7, 3.4, e));
+      f.u[0] = ux * r - uy * 1.6; f.u[1] = uy * r + ux * 1.6; f.k = 1.2; f.hh = lerp(40, 14.5, e) + 2 * Math.sin(f.t * 0.61);
+      // it follows you through w, but slowly, and it tires
+      f.ww += clamp(G2.P.p[3] - f.ww, -1, 1) * 0.42 * clamp(1 - (f.t - 50) / 30, 0, 1) * dt;
       return false;
     } });
-    m.Rw = 2.7;
-    const heart = (x, y, h, hp) => G.spawn('heart', { hp, inside: m, path: (t, f) => { f.r[0] = x; f.r[1] = m.r[1] + y; f.r[2] = h; f.r[3] = m.r[3]; return false; } });
-    const one = heart(-2.6, -1.4, 0.4, 56), two = heart(2.6, -1.0, 0.2, 56);
+    m.ww = G.P.p[3];
+    const heart = (x, y, h, hp) => G.spawn('heart', { hp, R: 2.4, inside: m, off: [x, y, h], at: m.g, enter: 0.01 });
+    const one = heart(-3.6, -2.0, 0.4, 56), two = heart(3.6, -1.4, 0.2, 56);
     d.hearts = [one, two];
     yield 6;
     d.say('Closed on every side, like a shell. You know the way in.', 5);
@@ -346,25 +296,25 @@ export const PLATES = [
     d.hint('At 4, slide until the folds thin out. It will follow you.', 'At 4, drag sideways on the right until the folds thin out. It will follow you.', 10);
     let k = 0;
     while (!one.dead || !two.dead) {
-      yield d.any(() => one.dead && two.dead, wait(3.1));
+      yield d.any(() => one.dead && two.dead, wait(3.2));
       if (one.dead && two.dead) break;
-      G.volley(m, k % 3 === 2 ? { kind: 'burst', n: 46, sp: 16 } : { kind: 'cone', n: 9, sp: 17, gap: 0.26 });
-      if (k % 4 === 1) { d.at('shard', { x: -11, h: 12, y: 34, dive: 1 }); d.at('shard', { x: 11, h: 12, y: 34, dive: 1, delay: 0.6 }); }
-      if (k % 5 === 3) d.sweep('glome', 6, k % 2 ? 1 : -1, 9);
+      G.volley(m, k % 3 === 2 ? { kind: 'burst', n: 50, sp: 12 } : { kind: 'cone', n: 9, sp: 13.5, gap: 0.26 });
+      if (k % 4 === 1) { d.at('shard', { r: 23, a: -1.3, h: 12 }); d.at('shard', { r: 23, a: 1.3, h: 12, delay: 0.6 }); }
+      if (k % 5 === 3) d.pack('glome', 6, { r: 27, a: k % 2 ? 2.2 : -2.2, h: 9 });
       k++;
     }
     d.unhint();
     d.say('Two hearts out. It carries the others in cups, and it is dragging the dimension with it.', 6);
     G.ev('roar', { p: m.p.slice() });
     G.tideBetween(2, 3, 17);
-    const cup = (s) => G.spawn('keep', { hp: 40, R: 3, path: (t, f) => { const g = t * 0.55 + s; f.r[0] = m.r[0] * 0.4 + 9.5 * Math.cos(g); f.r[1] = lerp(m.r[1], 25, easeOut(t / 3)) + 4 * Math.sin(g * 1.3); f.r[2] = 8 + 1.5 * Math.sin(g * 2); f.r[3] = 0; return false; }, fire: { kind: 'fan', n: 7, every: 2.9, first: 2.4 + s * 0.4, sp: 16, gap: 0.15 } });
-    const c1 = cup(0), c2 = cup(Math.PI);
+    const cup = (s) => G.spawn('keep', { hp: 40, R: 3, fixed: true, at: m.g, h: 8, mind: (f, G2) => { const g = f.t * 0.5 + s, r = lerp(5, 15.5, smooth(0, 3, f.t)); f.g[0] = m.g[0] + r * Math.sin(g); f.g[1] = m.g[1] + r * Math.cos(g); f.hh = 8 + 1.5 * Math.sin(g * 2); return false; }, fire: { kind: 'fan', n: 7, every: 3, first: 2.6 + s * 0.4, sp: 12.5, gap: 0.16 } });
+    const c1 = cup(0), c2 = cup(PI);
     d.hearts = [c1, c2];
     k = 0;
     while (!c1.dead || !c2.dead) {
-      yield d.any(() => c1.dead && c2.dead, wait(3.6));
+      yield d.any(() => c1.dead && c2.dead, wait(3.7));
       if (c1.dead && c2.dead) break;
-      if (k % 2) G.volley(m, { kind: 'burst', n: 40, sp: 15 }); else d.sweep('glome', 5, k % 4 ? 1 : -1, 8);
+      if (k % 2) G.volley(m, { kind: 'burst', n: 42, sp: 11.5 }); else d.pack('glome', 5, { r: 26, a: k % 4 ? 1.9 : -1.9, h: 8 });
       k++;
     }
     // it comes apart, and the last of it stretches along one line
@@ -376,14 +326,21 @@ export const PLATES = [
     yield 1.2;
     d.say('It has run out of dimensions. What is left is all in a row.', 6);
     G.reach = [1, 1]; G.foldTo(1, 7);
+    yield () => G.vd < 1.5;
     const last = [];
-    for (let i = 0; i < 7; i++) last.push(d.at('glome', { x: 0, h: G.level, y: 17 + i * 5, stay: 90, hp: 22, hid: 0, sway: 0, bob: 0, R: 1.5, delay: i * 0.15 }));
+    for (let i = 0; i < 8; i++) last.push(d.at('glome', { r: 20 + (i >> 1) * 4.5, a: i % 2 ? PI : 0, hp: 24, hid: 0, R: 1.5, v: 1.5 + (i >> 1) * 0.15, weave: 0, delay: i * 0.12 }));
     d.hearts = last;
-    last[6].T = { ...last[6].T, label: 'the last of it' };
+    last[7].T = { ...last[7].T, label: 'the last of it' };
     yield () => last.every((f) => f.dead);
     d.hearts = null;
   } },
 ];
+
+// what each kind does if it is not told otherwise
+const NATURE = {
+  glome: (o) => chase(o), bead: (o) => chase(o), shard: () => dart(), ring: () => hover({ d: 11, v: 3.4, turn: 2.4 }), urchin: (o) => hover({ d: 16, v: 3.6, turn: 2, ...o }),
+  keep: (o) => post(o), shell: () => hover({ d: 14, v: 3.6, turn: 1.8 }), sponge: () => hover({ d: 13, v: 3.4, turn: 1.6 }),
+};
 
 // ================================================================ the director
 export class Director {
@@ -405,7 +362,6 @@ export class Director {
   }
 
   *main() {
-    const G = this.G;
     if (!this.endless) for (; this.i < PLATES.length; this.i++) {
       yield* this.open(PLATES[this.i]);
       if (this.i > 0 && this.i < PLATES.length - 1) yield* this.pick();
@@ -417,46 +373,59 @@ export class Director {
   *open(p) {
     const G = this.G;
     this.plate = p;
-    this.land(p.land); G.season = p.season || 0; G.cruise = p.speed || 20;
     if (p.eye) G.eyeTarget = 1; else if (this.wasEye) G.eyeTarget = 0;
     this.wasEye = !!p.eye;
-    if (Math.abs(G.tide - p.dim) > 0.02 || G.motion) { G.motion = null; G.foldTo(p.dim); G.reach = [Math.min(p.dim, G.dim), Math.max(p.dim, G.dim)]; yield () => !G.motion && Math.abs(G.vd - p.dim) < 0.1; }
-    G.marks.push({ y: G.Y, k: 'plate', no: p.no, name: p.name });
-    this.ui.plate(p, this.i);
+    yield* this.valley(p.land, p.opts, p.season || 0, p);
+    if (Math.abs(G.tide - p.dim) > 0.02 || G.motion) { G.motion = null; G.foldTo(p.dim, G.vd < 1.5 && p.dim > 2 ? 3 + 1.6 * (p.dim - 1) : 0); G.reach = [Math.min(p.dim, G.dim), Math.max(p.dim, G.dim)]; yield () => !G.motion && Math.abs(G.vd - p.dim) < 0.1; }
     this.hits0 = G.hits;
     yield* p.run(this);
-    if (p.next) this.land(p.next);
-    if (G.P.hp < G.P.hpMax) { G.P.hp++; G.ev('mend'); }
+    if (G.P.hp < G.P.hpMax) { G.P.hp = p.gentle ? G.P.hpMax : G.P.hp + 1; G.ev('mend'); }
     if (G.hits === this.hits0) { G.score += 500; G.ev('clean', { pts: 500 }); }
     yield 1.2;
   }
 
-  // Three instruments hang in the valley. You take one by flying through it.
+  // Between plates the world shuts to a line, and opens again somewhere else: on a line, one
+  // valley looks much like another.
+  *valley(name, opts = {}, season = 0, p = null) {
+    const G = this.G, key = name + JSON.stringify(opts), here = this.here || G.land.name + JSON.stringify(this.first || opts);
+    const title = () => { if (p) { G.marks.push({ y: G.real, k: 'plate', no: p.no, name: p.name }); this.ui.plate(p, this.endless || this.won ? -1 : this.i); } };
+    if (key === here) { this.here = key; G.season = season; title(); return; }
+    G.land.plan(name, opts);
+    G.foes = G.foes.filter((f) => f.leaving); G.motion = null; G.reach = [1, Math.max(1, G.dim)]; G.pull = 0;
+    if (G.tide > 1.02) G.foldTo(1, 2.2 + 1.3 * (G.tide - 1));
+    yield () => G.vd < 1.012 && G.land.ready;
+    G.land.swap(); this.here = key; G.season = season;
+    G.foes = []; G.bolts = []; G.shots = []; const P = G.P; P.p[0] = P.p[1] = 0; P.p[3] = season; P.v = [0, 0, 0, 0]; P.lane = P.laneT = 0; G.face(0); G.ev('cut');
+    title();
+    yield 1.7;
+  }
+
+  // Three instruments hang about you. You take one by flying into it.
   *pick() {
     const G = this.G, pool = TOOLS.filter((t) => (this.tools[t.id] || 0) < t.max), out = [];
     while (out.length < 3 && pool.length) out.push(pool.splice((G.rand() * pool.length) | 0, 1)[0]);
     if (!out.length) return;
     if (G.vd < 1.9 || G.tide < 1.9) { G.motion = null; G.foldTo(3, 4); G.reach = [Math.min(2, G.reach[0]), Math.max(3, G.reach[1])]; yield () => G.vd > 1.9; }
     let got = null;
-    const xs = out.length === 3 ? [-10, 0, 10] : out.length === 2 ? [-6, 6] : [0];
+    this.dismiss();
+    const as = out.length === 3 ? [-0.6, 0, 0.6] : out.length === 2 ? [-0.36, 0.36] : [0], turn = this.room(13.5, as);
     const gates = out.map((tool, i) => {
-      const f = G.spawn('gate', { wave: false, path: (t, g) => { g.r[0] = xs[i]; g.r[1] = 104 - 15 * t; g.r[2] = 8 + 0.4 * Math.sin(t + i); g.r[3] = 0; return false; } });
-      f.tool = tool;
-      f.pass = () => { if (got) return; got = gates.reduce((a, b) => (Math.abs(a.p[0] - G.P.p[0]) < Math.abs(b.p[0] - G.P.p[0]) ? a : b)); };
+      const f = G.spawn('gate', { wave: false, at: this.polar(13.5, turn + as[i]), h: 8, delay: i * 0.12, mind: hang({ h: 8 }) });
+      f.tool = tool; f.pass = () => { got ||= f; };
       return f;
     });
     this.ui.offer(gates);
-    yield () => got || gates.every((f) => f.dead || f.gone);
+    yield d_any(() => got, wait(40));
     this.ui.offer(null);
     got ||= gates[1] || gates[0];
-    for (const f of gates) if (f !== got) f.path = (t, g) => { g.r[1] -= 0.5; g.r[2] += 0.2; return g.r[1] < -14; };
+    for (const f of gates) if (f !== got) f.leaving = true;
     got.dead = true;
     const t = got.tool;
     this.tools[t.id] = (this.tools[t.id] || 0) + 1;
     t.on(G.mods, G);
     G.ev('tool', { tool: t, p: got.p.slice(), f: got });
     this.say(t.name + '. ' + t.text, 4);
-    yield 1;
+    yield 1.6;
   }
 
   *finale() {
@@ -479,34 +448,35 @@ export class Director {
   // Afterwards, for as long as you like.
   *appendix() {
     const G = this.G, n = ++this.round, r = () => G.rand(), roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'][n - 1] || String(n);
-    const lands = ['meadow', 'forest', 'stacks', 'pinewood'];
+    const land = ['meadow', 'forest', 'stacks', 'pinewood'][(r() * 4) | 0];
     this.plate = { no: 'Appendix ' + roman, name: ['Folds', 'Edges', 'Tides', 'Everything'][n % 4], dim: 3 };
-    this.land(lands[(r() * 4) | 0]); G.season = [0, 5, -5, 3][(r() * 4) | 0];
+    yield* this.valley(land, { no: 10 + n, ...(r() < 0.35 ? { crater: [18, 18] } : r() < 0.5 ? { arch: [-28, 18] } : {}) }, [0, 5, -5, 3][(r() * 4) | 0], this.plate);
     G.reach = [1, 4];
-    this.ui.plate(this.plate, -1);
-    G.marks.push({ y: G.Y, k: 'plate', no: this.plate.no, name: '' });
     const lo = 1 + ((r() * 3) | 0), hot = 1 + n * 0.12;
+    if (G.tide < 1.5) { G.foldTo(3, 5.5); yield () => !G.motion; }
     if (n % 4 === 1) G.tideBetween(2, 3, 20); else if (n % 4 === 2) G.ride(2.5); else if (n % 4 === 3) G.tideBetween(lo, lo + 1, 18); else G.tideBetween(1, 4, 50);
-    yield 2.5;
-    const f = (o) => ({ ...o, every: o.every / hot, sp: (o.sp || 16) * Math.min(1.4, hot), first: 1.5 + r() * 2 });
+    yield 1.5;
+    const f = (o) => ({ ...o, every: o.every / hot, sp: (o.sp || 12) * Math.min(1.35, hot), first: 1.5 + r() * 2 }), a = () => r() * TAU;
     const acts = [
-      () => this.vee('glome', 9, { y: 27, h: 8, fire: f({ kind: 'aim', every: 2.8 }) }),
-      () => { this.sweep('glome', 9, 1, 7); this.sweep('glome', 9, -1, 11); },
-      () => this.flock('glome', 24, { y: 29, h: 9, aw: 2, stay: 10, fire: 5 }),
-      () => this.helix('bead', 18, { y: 27, h: 9, rad: 5, wr: 2, stay: 11 }),
-      () => this.column('glome', 13, { x: (r() - 0.5) * 12, h: 6 + r() * 5, y: 17, gap: 3.8, hp: 9 * hot, stay: 13, sway: 0 }),
-      () => { for (let i = 0; i < 4; i++) this.at('shard', { x: (r() - 0.5) * 22, h: 6 + r() * 8, y: 35, dive: 1, delay: i * 0.6 }); },
-      () => { for (const x of [-7, 7]) this.at('keep', { x, y: 25, h: 7, stay: 17, hp: 8 * hot, fire: f({ kind: 'fan', n: 5, every: 2.6 }) }); },
-      () => { for (const x of [-6, 6]) this.at('shell', { x, y: 26, h: 9, stay: 18, hp: 8 * hot, fire: f({ kind: 'cone', n: 7, every: 2.8 }) }); },
-      () => { for (const x of [-9, 9]) this.at('urchin', { x, y: 29, h: 8, stay: 15, fire: f({ kind: 'burst', n: 28, every: 2.5 }) }); },
-      () => { for (let i = 0; i < 3; i++) this.at('ring', { x: (r() - 0.5) * 18, h: 6 + r() * 5, y: 100 + i * 26, drift: 14 }); },
+      () => this.around('glome', 10, { r: 26, guns: 3, fire: f({ kind: 'aim', every: 2.8 }) }),
+      () => { this.pack('glome', 9, { r: 27, a: a(), h: 8 }); this.pack('glome', 9, { r: 27, a: a(), h: 11 }); },
+      () => this.flock('glome', 24, { h: 9, aw: 2, guns: 5 }),
+      () => this.worm(18, { r: 30, a: a(), h: 9, wr: 2, v: 10 * Math.min(1.3, hot) }),
+      () => this.around('glome', 16, { r: 23, h: 8, hp: 9 * hot, v: 4.2 }),
+      () => { for (let i = 0; i < 5; i++) this.at('shard', { r: 23, a: a(), h: 7 + r() * 6, delay: i * 0.5 }); },
+      () => { const b = a(); for (const x of [-0.8, 0.8]) this.at('keep', { r: 17, a: b + x, h: 7, hp: 8 * hot, fire: f({ kind: 'fan', n: 5, every: 2.7 }) }); },
+      () => { const b = a(); for (const x of [-0.7, 0.7]) this.at('shell', { r: 18, a: b + x, h: 9, hp: 8 * hot, fire: f({ kind: 'cone', n: 7, every: 2.9 }) }); },
+      () => { const b = a(); for (const x of [-1, 1]) this.at('urchin', { r: 21, a: b + x, h: 8, fire: f({ kind: 'burst', n: 30, every: 2.7, sp: 11 }) }); },
+      () => { for (let i = 0; i < 3; i++) this.at('ring', { r: 17, a: a(), h: 7 + r() * 4, delay: i * 0.5 }); },
     ];
+    const big = 2 + ((r() * 3) | 0);
     for (let i = 0, last = -1; i < 5 + Math.min(4, n); i++) {
       let k; do k = (r() * acts.length) | 0; while (k === last); last = k;
       acts[k]();
-      yield 2.4;
+      yield 2.6;
       if (r() < 0.35 + n * 0.05) { let j; do j = (r() * acts.length) | 0; while (j === k); acts[j](); }
-      yield this.clear(16);
+      yield this.clear(18);
+      if (i === big) yield* this.crowd(18 + n * 2, { n: 7 + Math.min(5, n), hp: 2 + 0.5 * n, w: r() < 0.4 ? 2.4 : 0 });
     }
     if (G.P.hp < G.P.hpMax) { G.P.hp++; G.ev('mend'); }
   }
@@ -520,30 +490,52 @@ export class Director {
   // ---------------------------------------------------------------- waiting
   clear(max = 20) { return (dt) => (max -= dt) <= 0 || !this.G.foes.some((f) => f.wave && !f.dead); }
   thin(k, max = 20) { return (dt) => (max -= dt) <= 0 || this.G.foes.reduce((n, f) => n + (f.wave && !f.dead), 0) <= k; }
-  any(...c) { return (dt) => c.some((f) => f(dt)); }
+  any(...c) { return d_any(...c); }
 
-  // ---------------------------------------------------------------- ground
-  land(k) { this.G.land.recipe = RECIPES[k] || RECIPES.meadow; }
-  feature(kind, o = {}) { this.G.land.queue.push({ kind, ...o }); }
-  wallAt() { for (const s of this.G.land.strips.values()) if (s.wall && s.wall.y > this.G.Y) return s.wall.y; return this.G.land.job && this.G.land.job.wall ? this.G.land.job.wall.y : 0; }
+  // whoever is left loses interest
+  dismiss() { for (const f of this.G.foes) if (f.wave && !f.dead) { f.fixed = false; f.mind = (q, G, dt, ux, uy) => away(q, ux, uy); f.warn = f.charge = 0; } this.G.bolts.forEach((b) => { b.life = Math.min(b.life, 0.6); }); }
+
+  // ---------------------------------------------------------------- places
+  polar(r, a) { const G = this.G, P = G.P.p, c = Math.cos(a) * r, s = Math.sin(a) * r; return [P[0] + G.F[0] * c + G.R[0] * s, P[1] + G.F[1] * c + G.R[1] * s]; }
+  ok(q, lim = RIM - 2) { return Math.hypot(q[0], q[1]) < lim && this.G.land.ground(q[0], q[1], this.G.P.p[3]) < this.G.level - 0.7; }
+  // as near as can be to where it was asked for: inside the valley, and not inside a hill
+  spot(r, a = 0) {
+    if (this.G.a[1] < 0.3) return this.polar(r, Math.cos(a) >= 0 ? 0 : PI);
+    for (let i = 0; i < 22; i++) { const q = this.polar(r * (1 - 0.018 * i), a + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.3); if (this.ok(q)) return q; }
+    const P = this.G.P.p; return [-P[0] * 0.4, -P[1] * 0.4];
+  }
+  // the turn that finds the most room for a set of places
+  room(r, as) {
+    let best = 0, bs = -1e9;
+    for (const t of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4, PI]) { const s = as.reduce((n, a) => n + (this.ok(this.polar(r, t + a), RIM - 4) ? 3 : 0), 0) - Math.abs(t); if (s > bs) { bs = s; best = t; } }
+    return best;
+  }
+
+  // Wave on wave from every side, faster than you can shoot them. This is what the dial is for.
+  *crowd(secs, o = {}) {
+    const G = this.G, every = o.every || 2.5; let k = 0, a = G.rand() * TAU;
+    for (let t = 0; t < secs; t += every, k++) {
+      if (G.foes.length < (o.most || 46)) {
+        a += 1.9 + G.rand() * 1.4;                                                   // never twice from the same side
+        if (k % 4 === 3 && o.shards !== 0) for (let i = 0; i < (o.shards || 2); i++) this.at('shard', { r: 22, a: a + i * 2.2, h: 7 + 5 * G.rand(), delay: i * 0.5 });
+        this.pack('glome', (o.n || 7) + (k >> 1), { r: 26, a, h: 7 + 4 * G.rand(), w: o.w ? (k % 2 ? o.w : -o.w) : 0, hp: o.hp || 2, v: (o.v || 7.5) + 0.12 * k, guns: o.guns || 5, fire: { kind: 'aim', every: 3.8, first: 2.4, sp: 12.5 } });
+      }
+      yield every;
+    }
+    yield this.thin(3, 14);
+  }
 
   // ---------------------------------------------------------------- bodies
-  at(type, o) {
-    const x = o.x || 0, h = o.h ?? 8, base = { delay: o.delay, fire: o.fire, hp: o.hp, R: o.R, hid: o.hid, onKill: o.onKill };
-    if (o.dive) return this.G.spawn(type, { ...base, path: go.dive({ x, y: o.y, h, w: o.w }) });
-    if (o.drift) return this.G.spawn(type, { ...base, path: go.drift({ x, far: o.y, h, v: o.drift, w: o.w }) });
-    return this.G.spawn(type, { ...base, path: go.hold({ ...o, x, h }) });
+  at(type, o = {}) { return this.G.spawn(type, { at: o.at || this.spot(o.r || 22, o.a || 0), h: o.h, w: o.w, delay: o.delay, fire: o.fire, hp: o.hp, R: o.R, hid: o.hid, onKill: o.onKill, fixed: type === 'keep', mind: o.mind || NATURE[type](o) }); }
+  gun(o, i) { return o.fire && i % (o.guns || 1) === 0 ? { ...o.fire, first: (o.fire.first || 2) + i * 0.31 } : null; }
+  // from every side, or from along an arc
+  around(type, n, o = {}) { const arc = o.arc ?? TAU; for (let i = 0; i < n; i++) this.at(type, { ...o, a: (o.a || 0) + arc * ((i + 0.5) / n - 0.5), r: (o.r || 24) * (0.94 + 0.12 * this.G.rand()), h: (o.h ?? 8) + 1.6 * (this.G.rand() - 0.5), delay: (o.delay || 0) + i * (o.gap ?? 0.12), fire: this.gun(o, i) }); }
+  // a crowd from one side
+  pack(type, n, o = {}) {
+    const c = this.spot(o.r || 26, o.a || 0), G = this.G;
+    for (let i = 0; i < n; i++) { const g = i * 2.4, q = 1.9 * Math.sqrt(i), at = [c[0] + q * Math.cos(g), c[1] + q * Math.sin(g)]; this.at(type, { v: 8, ...o, at, h: (o.h ?? 8) + 1.8 * (G.rand() - 0.5), delay: (o.delay || 0) + i * 0.09, fire: this.gun(o, i) }); }
   }
-  vee(type, n, o) {
-    for (let i = 0; i < n; i++) {
-      const k = i - (n - 1) / 2;
-      this.at(type, { ...o, x: (o.x || 0) + k * (o.gap || 3.6), y: o.y + Math.abs(k) * 2.4, h: (o.h ?? 8) + Math.abs(k) * 0.7, delay: Math.abs(k) * 0.16, fire: o.fire && { ...o.fire, first: o.fire.first + i * 0.37 }, sway: 1.2, f: 0.8 });
-    }
-  }
-  column(type, n, o) { for (let i = 0; i < n; i++) this.at(type, { ...o, x: o.x || 0, y: o.y + i * o.gap, bob: 0, delay: i * 0.13, fx: o.x || 0, fh: o.h ?? 8 }); }
-  helix(type, n, o) { for (let i = 0; i < n; i++) this.G.spawn(type, { delay: i * 0.11, path: go.helix({ x: 0, ...o, y: o.y + i * 0.55, phase: -i * 0.42 }) }); }
-  flock(type, n, o) { for (let k = 0; k < n; k++) this.G.spawn(type, { R: 0.92, hp: 1, delay: k * 0.05, path: go.flock({ ...o, k }), fire: o.fire && k % o.fire === 2 ? { kind: 'aim', every: 5, first: 2.5 + (k % 5) * 0.8, sp: 17 } : null }); }
-  sweep(type, n, side, h = 8) {
-    for (let i = 0; i < n; i++) this.G.spawn(type, { delay: i * 0.27, path: go.sweep({ dur: 5.4, a: [34 * side, 78, h + 5], b: [10 * side, 24, h + 1], c: [-16 * side, 15, h - 1], d: [-30 * side, 64, h + 7] }), fire: i % 3 === 1 ? { kind: 'aim', every: 9, first: 2.1, sp: 17 } : null });
-  }
+  flock(type, n, o = {}) { const S = {}; for (let k = 0; k < n; k++) { const f = this.G.spawn(type, { R: 0.95, hp: 1, delay: k * 0.05, at: this.spot(26, (k / n) * TAU), h: o.h ?? 8, mind: swirl(S, k, o), fire: o.guns && k % o.guns === 2 ? { kind: 'aim', every: 5, first: 2.5 + (k % 5) * 0.8, sp: 13 } : null }); f.loose = true; } }
+  worm(n, o = {}) { const at = this.spot(o.r || 30, o.a || 0), W = { x: at[0], y: at[1] }; for (let k = 0; k < n; k++) { const f = this.G.spawn('bead', { at, delay: k * 0.03, fixed: true, h: o.h ?? 8, R: k ? 0 : 1.35, hp: k ? 2 : 6, mind: worm(W, k, o) }); f.loose = true; } }
 }
+const d_any = (...c) => (dt) => c.some((f) => f(dt));

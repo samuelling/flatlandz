@@ -3,9 +3,7 @@
 // by a sheet of paper at uFloor.
 export const VCOM = /* glsl */ `
 precision highp float;
-uniform float uTime, uWv, uOrigin; uniform vec2 uBend; uniform vec3 uCam;
-// the track curves away ahead of you; the rules never hear about it
-vec3 bend(vec3 p) { float d = max(0.0, -p.z - uOrigin); d *= d; return p + vec3(uBend.x * d, uBend.y * d, 0.0); }
+uniform float uTime, uWv, uNear; uniform vec2 uRt, uPos; uniform vec3 uCam, uWash;   // uRt: which way is right; uPos and uWash: the craft
 vec3 rotQ(vec3 v, vec4 q) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 vec3 g2t(vec3 p) { return vec3(p.x, p.z, -p.y); }
 // Whatever part of a body is under the page is pressed flat against it, in order, so that
@@ -17,9 +15,15 @@ vec3 press(vec3 p) { if (p.y < uFloor) p.y = uFloor + 0.05 + max(p.y - uFloor, -
 vec3 press(vec3 p) { return p; }
 #endif
 // In four dimensions the slice you see fans out: straight ahead is your own w, and it runs
-// down into winter on the left and up into autumn on the right.
+// down into winter on the left and up into autumn on the right, whichever way you face.
 uniform float uFan;
-float wAt(float x) { float k = smoothstep(15.0, 62.0, abs(x)); return clamp(uWv + uFan * sign(x) * k * 7.5, -6.0, 6.0); }
+float wAt(vec2 g) { float x = dot(g - uPos, uRt), k = smoothstep(15.0, 62.0, abs(x)); return clamp(uWv + uFan * sign(x) * k * 7.5, -6.0, 6.0); }
+// Trees part between your eye and your own craft. This is how far one that stands at a, of size s,
+// is from the line between them; the thresholds say what goes first.
+float part(vec3 a, float s, float lo, float hi) {
+  vec3 d = uWash - uCam; float t = clamp(dot(a.xz - uCam.xz, d.xz) / max(dot(d.xz, d.xz), 0.01), 0.0, 1.0); vec3 q = uCam + d * t;
+  return mix(1.0, smoothstep(lo, hi, distance(q, vec3(a.x, clamp(q.y, a.y + 1.5 * s, a.y + 13.0 * s), a.z))), uNear);
+}
 float season(vec3 h, float w) { return h.y + ((w < 0.0 ? h.x : h.z) - h.y) * min(1.0, abs(w) / 6.0); }
 `;
 
@@ -28,15 +32,15 @@ precision highp float;
 uniform sampler2D uBrush, uShadow;
 uniform mat4 uShadowM;
 uniform vec3 uCam, uSun, uPaper; uniform vec3 uSeas[15];   // sun, sky, bounce, haze, haze by the sun: winter, summer, autumn of each
-uniform float uFan;
+uniform float uFan; uniform vec2 uRt, uPos;
 uniform float uFog, uFogOff, uClipHi, uFloor, uInk, uTime, uWv, uShadowOn, uShadowT, uDpr;
 uniform vec4 uLight[4]; uniform vec3 uLightCol[4];
 varying vec3 vW;
 
 vec3 uSunCol, uSkyAmb, uBounce, uFogCol, uFogSun; float wHere;
-float wAt(float x) { float k = smoothstep(15.0, 62.0, abs(x)); return clamp(uWv + uFan * sign(x) * k * 7.5, -6.0, 6.0); }
-void seasons(float x) {
-  wHere = wAt(x); float k = smoothstep(0.05, 0.95, abs(wHere) / 6.0); bool c = wHere < 0.0;
+float wAt(vec2 g) { float x = dot(g - uPos, uRt), k = smoothstep(15.0, 62.0, abs(x)); return clamp(uWv + uFan * sign(x) * k * 7.5, -6.0, 6.0); }
+void seasons(vec2 g) {
+  wHere = wAt(g); float k = smoothstep(0.05, 0.95, abs(wHere) / 6.0); bool c = wHere < 0.0;
   uSunCol = mix(uSeas[1], c ? uSeas[0] : uSeas[2], k); uSkyAmb = mix(uSeas[4], c ? uSeas[3] : uSeas[5], k); uBounce = mix(uSeas[7], c ? uSeas[6] : uSeas[8], k);
   uFogCol = mix(uSeas[10], c ? uSeas[9] : uSeas[11], k); uFogSun = mix(uSeas[13], c ? uSeas[12] : uSeas[14], k);
 }
@@ -119,17 +123,17 @@ export const LAND_V = VCOM + /* glsl */ `
 attribute vec3 aH, aGx, aGy;
 varying vec3 vW, vN; varying float vG;
 void main() {
-  float w = wAt(position.x); vG = season(aH, w);
+  float w = wAt(position.xy); vG = season(aH, w);
   vec3 p = vec3(position.x, max(vG, 0.0), -position.y);
   vW = p; vN = vec3(-season(aGx, w), 1.0, season(aGy, w));
-  gl_Position = projectionMatrix * viewMatrix * vec4(bend(p), 1.0);
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 
 export const SKYFN = /* glsl */ `
-uniform sampler2D uSkyW, uSkyS, uSkyF; uniform float uSkyYaw, uSkyFan, uSkyW0;
+uniform sampler2D uSkyW, uSkyS, uSkyF; uniform float uSkyYaw, uSkyFan, uSkyW0;       // uSkyYaw: which way you face
 vec4 skyTex(vec3 d) {
-  float a0 = atan(d.x, -d.z), az = a0 + uSkyYaw, el = asin(clamp(d.y, -1.0, 1.0));
-  vec2 uv = vec2(az / 3.75 + 0.5, clamp((el + 0.14) / 1.62, 0.002, 0.998));
+  float az = atan(d.x, -d.z), el = asin(clamp(d.y, -1.0, 1.0)), a0 = az - uSkyYaw; a0 -= 6.2831853 * floor(a0 / 6.2831853 + 0.5);
+  vec2 uv = vec2(az / 6.2831853 + 0.5, clamp((el + 0.14) / 1.62, 0.002, 0.998));
   float w = clamp(uSkyW0 + uSkyFan * smoothstep(0.03, 0.85, abs(a0)) * sign(a0) * 8.0, -6.0, 6.0), k = smoothstep(0.05, 0.95, abs(w) / 6.0);
   vec4 s = texture2D(uSkyS, uv), o = w < 0.0 ? texture2D(uSkyW, uv) : texture2D(uSkyF, uv);
   return mix(s, o, k);
@@ -139,7 +143,7 @@ export const LAND_F = FCOM + SKYFN + /* glsl */ `
 varying vec3 vN; varying float vG;
 void main() {
   if (vW.y > uClipHi || vW.y < uFloor - 0.02) discard;
-  vec2 g = vec2(vW.x, -vW.z); seasons(g.x);
+  vec2 g = vec2(vW.x, -vW.z); seasons(g);
   vec3 b = brush(g * 0.043), b2 = brush(g * 0.0117 + 0.37), b3 = brush(g * 0.19);
   float wi = clamp(-wHere / 6.0 * 1.35 + (b2.r - 0.5) * 0.9 - 0.12, 0.0, 1.0), au = clamp(wHere / 6.0 * 1.3 + (b2.g - 0.5) * 0.9 - 0.1, 0.0, 1.0);
   wi = smoothstep(0.1, 0.55, wi); au = smoothstep(0.05, 0.7, au);
@@ -167,7 +171,7 @@ void main() {
     gl_FragColor = finish(c, r1, 0.62);
     return;
   }
-  float slope = 1.0 - N.y, t = b2.g, far = smoothstep(26.0, 60.0, abs(vW.x));
+  float slope = 1.0 - N.y, t = b2.g, far = smoothstep(46.0, 92.0, length(vW.xz));
   vec3 gr = mix(vec3(0.20, 0.40, 0.17), vec3(0.42, 0.55, 0.15), smoothstep(0.32, 0.62, b.r * 0.5 + t * 0.5));
   gr = mix(gr, vec3(0.70, 0.66, 0.26), smoothstep(0.56, 0.74, b2.b * 0.4 + b2.r * 0.6) * 0.75);
   gr = mix(gr, vec3(0.13, 0.31, 0.21), smoothstep(0.50, 0.30, b2.r) * 0.7);
@@ -192,25 +196,25 @@ export const SHEET_V = VCOM + /* glsl */ `
 attribute vec3 aH; uniform float uFloor;
 varying vec3 vW; varying float vG;
 void main() {
-  vG = season(aH, wAt(position.x));
+  vG = season(aH, wAt(position.xy));
   vec3 p = vec3(position.x, uFloor, -position.y); vW = p;
-  gl_Position = projectionMatrix * viewMatrix * vec4(bend(p), 1.0);
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 export const SHEET_F = FCOM + /* glsl */ `
 uniform float uFrame, uY0; uniform sampler2D uH;
 varying float vG;
 vec4 w4(float t) { float a = 1.0 - t, t2 = t * t, t3 = t2 * t; return vec4(a * a * a, 3.0 * t3 - 6.0 * t2 + 4.0, -3.0 * t3 + 3.0 * t2 + 3.0 * t + 1.0, t3) / 6.0; }
 float smoothGround(vec2 g) {
-  float x = g.x + 36.0, y = g.y - uY0 + 1.0; int i = int(floor(x)), j = int(floor(y));
+  float x = g.x + 64.0, y = g.y - uY0 + 1.0; int i = int(floor(x)), j = int(floor(y));
   vec4 a = w4(x - floor(x)), b = w4(y - floor(y)); vec3 h = vec3(0.0);
-  for (int k = 0; k < 4; k++) { vec3 r = vec3(0.0); for (int l = 0; l < 4; l++) r += a[l] * texelFetch(uH, ivec2(clamp(i + l - 1, 0, 72), clamp(j + k - 1, 0, 34)), 0).rgb; h += b[k] * r; }
-  float w = wAt(g.x); return h.y + ((w < 0.0 ? h.x : h.z) - h.y) * min(1.0, abs(w) / 6.0);
+  for (int k = 0; k < 4; k++) { vec3 r = vec3(0.0); for (int l = 0; l < 4; l++) r += a[l] * texelFetch(uH, ivec2(clamp(i + l - 1, 0, 128), clamp(j + k - 1, 0, 34)), 0).rgb; h += b[k] * r; }
+  float w = wAt(g); return h.y + ((w < 0.0 ? h.x : h.z) - h.y) * min(1.0, abs(w) / 6.0);
 }
 float level(float v, float w) { float f = fwidth(v) + 1e-6; return (1.0 - smoothstep(w * 0.5, w * 0.5 + 1.0, abs(fract(v - 0.5) - 0.5) / f)) * (1.0 - smoothstep(0.22, 0.5, f)); }
 void main() {
   slit();
   vec2 g = vec2(vW.x, -vW.z); vec3 b = brush(g * 0.031), ink = vec3(0.086, 0.078, 0.059);
-  float G = abs(g.x) < 35.0 ? mix(smoothGround(g), vG, smoothstep(30.0, 35.0, abs(g.x))) : vG;
+  float G = abs(g.x) < 63.0 ? mix(smoothGround(g), vG, smoothstep(58.0, 63.0, abs(g.x))) : vG;
   float d = G - uFloor, f = fwidth(G) + 1e-6;
   vec3 c = uPaper;
   // what lies under the page shows through it faintly, as contours and waterlines
@@ -226,11 +230,11 @@ void main() {
   land = mix(land, vec3(0.42, 0.40, 0.35), level(d / 1.5, 0.7) * 0.75);
   c = mix(c, land, in_);
   c = mix(c, ink, 1.0 - smoothstep(0.55, 1.55, abs(d) / f));
-  // the neat line of the map, ticked where the survey stakes stand
-  float ax = abs(g.x), fx = fwidth(g.x);
+  // the neat line of a round map, ticked where the survey stakes stand
+  float ax = length(g), fx = max(fwidth(g.x), fwidth(g.y));
   float out_ = smoothstep(uHalf + 2.0, uHalf + 2.0 + fx, ax);
   float nl = max(1.0 - smoothstep(0.4, 1.4, abs(ax - uHalf - 2.0) / fx), 1.0 - smoothstep(1.0, 2.0, abs(ax - uHalf - 2.0 - 3.4 * fx) / fx));
-  float ty = g.y / 8.0, tf = fwidth(ty), tick = (1.0 - smoothstep(0.5, 1.5, abs(fract(ty - 0.5) - 0.5) / tf)) * step(uHalf + 2.0, ax) * step(ax, uHalf + 2.0 + 8.0 * fx);
+  float ty = atan(g.x, g.y) * 5.7295780, tf = fx * 5.73 / max(ax, 1.0), tick = (1.0 - smoothstep(0.5, 1.5, abs(fract(ty - 0.5) - 0.5) / tf)) * step(uHalf + 2.0, ax) * step(ax, uHalf + 2.0 + 8.0 * fx);
   c = mix(c, mix(uPaper, ink, max(nl, tick) * 0.9), max(out_, nl) * uFrame);
   float dist; vec3 e = vW - uCam; dist = length(e);
   float sh = shadowAt(vW, vec3(0.0, 1.0, 0.0), b) * (1.0 - uFrame);
@@ -247,15 +251,18 @@ void main() {
 export const PROP_V = VCOM + /* glsl */ `
 attribute vec4 aN, aC;
 attribute vec4 iA, iB;                               // x, y, yaw, scale | three grounds, seed
-uniform float uStretch;
+uniform float uStyle;
 varying vec3 vW, vN, vL; varying vec4 vC; varying float vA, vSeed;
 void main() {
-  float c = cos(iA.z), s = sin(iA.z), b = season(iB.xyz, wAt(iA.x));
+  float c = cos(iA.z), s = sin(iA.z), b = season(iB.xyz, wAt(iA.xy));
   vec3 q = position * iA.w, n = aN.xyz;
+#ifndef PAGE
+  if (uStyle > 3.5 && uStyle < 4.5) { float f = part(vec3(iA.x, b, -iA.y), iA.w, 1.1, 3.4); q.xy *= f; q.z -= 60.0 * step(f, 0.22); }
+#endif
   vec3 p = vec3(c * q.x - s * q.y + iA.x, s * q.x + c * q.y + iA.y, q.z + b);
   vL = position; vW = press(g2t(p)); vN = g2t(vec3(c * n.x - s * n.y, s * n.x + c * n.y, n.z));
   vC = aC; vA = aN.w; vSeed = iB.w;
-  gl_Position = projectionMatrix * viewMatrix * vec4(bend(vW), 1.0);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
 export const PROP_F = FCOM + /* glsl */ `
 uniform float uStyle, uSnow;
@@ -264,14 +271,14 @@ void main() {
   if (vW.y > uClipHi) discard;
   vec3 N = normalize(vN);
 #ifdef PAGE
-  slit(); if (abs(vW.x) > uHalf + 2.0) discard;
+  slit(); if (length(vW.xz) > uHalf + 2.0) discard;
   gl_FragColor = vec4(section(uStyle, vL.xy, vec2(vW.x, -vW.z), 0.0, uSolid), uFade);
 #else
   if (!gl_FrontFacing) {
     if (uClipHi < 9e3) { gl_FragColor = vec4(section(uStyle, vL.xy, vec2(vW.x, -vW.z), 0.0, 0.0), 0.0); return; }
     N = -N;
   }
-  vec3 b = brushTri(vW, N, 0.11); seasons(vW.x);
+  vec3 b = brushTri(vW, N, 0.11); seasons(vec2(vW.x, -vW.z));
   float wi = smoothstep(0.15, 0.7, -wHere / 6.0 + (b.g - 0.5) * 0.4);
   vec3 c = vC.rgb * (0.86 + 0.28 * vSeed);
   c = mix(c, vec3(0.90, 0.93, 0.99), wi * uSnow * smoothstep(0.25, 0.7, N.y + (b.r - 0.5) * 0.5));
@@ -296,27 +303,27 @@ vec3 leafColour(float sp, vec4 se, float seed, float hue, float tone) {
 }`;
 export const CROWN_V = VCOM + LEAFCOL + /* glsl */ `
 attribute vec4 aN, aC; attribute vec4 iA, iB;
-uniform float uSpecies, uLift, uPack, uNear;
+uniform float uSpecies, uLift, uPack;
 varying vec3 vW, vN, vC; varying float vA, vSnow;
 void main() {
-  float w = wAt(iA.x); vec4 se = leafSeason(iB.w, w);
+  float w = wAt(iA.xy); vec4 se = leafSeason(iB.w, w);
   float keep = uSpecies > 1.5 && uSpecies < 2.5 ? 1.0 : 1.0 - 0.97 * se.x;
-#ifndef PAGE
-  keep *= mix(1.0, smoothstep(4.5, 13.0, distance(vec2(iA.x, -iA.y), uCam.xz)), step(abs(iA.x), 24.0) * uNear);
-#endif
   float c = cos(iA.z), s = sin(iA.z), b = season(iB.xyz, w);
+#ifndef PAGE
+  keep *= part(vec3(iA.x, b, -iA.y), iA.w, 2.8, 6.2);
+#endif
   vec3 q = (position * uPack * keep + vec3(0.0, 0.0, uLift)) * iA.w, n = aN.xyz;
   vW = press(g2t(vec3(c * q.x - s * q.y + iA.x, s * q.x + c * q.y + iA.y, q.z + b)));
   vN = g2t(vec3(c * n.x - s * n.y, s * n.x + c * n.y, n.z));
   vC = leafColour(uSpecies, se, iB.w, aC.r * 0.6, aC.g * 0.5) * 0.62; vA = aN.w * 0.7; vSnow = se.x;
-  gl_Position = projectionMatrix * viewMatrix * vec4(bend(vW), 1.0);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
 export const CROWN_F = FCOM + /* glsl */ `
 varying vec3 vN, vC; varying float vA, vSnow;
 void main() {
   if (vW.y > uClipHi) discard;
 #ifdef PAGE
-  slit(); if (abs(vW.x) > uHalf + 2.0) discard;
+  slit(); if (length(vW.xz) > uHalf + 2.0) discard;
   gl_FragColor = vec4(section(5.0, vW.xz, vec2(vW.x, -vW.z), 0.0, uSolid * 0.6), uFade);
 #else
   vec3 N = normalize(vN);
@@ -324,7 +331,7 @@ void main() {
     if (uClipHi < 9e3) { gl_FragColor = vec4(section(5.0, vW.xz, vec2(vW.x, -vW.z), 0.0, 0.0), 0.0); return; }
     N = -N;
   }
-  vec3 b = brushTri(vW, N, 0.13); seasons(vW.x);
+  vec3 b = brushTri(vW, N, 0.13); seasons(vec2(vW.x, -vW.z));
   gl_FragColor = finish(shade(mix(vC, vec3(0.88, 0.91, 0.98), vSnow * smoothstep(0.2, 0.6, N.y)), N, vA, 0.25, 0.0, b, shadowAt(vW, N, b) * 0.85), b, 0.55);
 #endif
 }`;
@@ -332,10 +339,10 @@ void main() {
 export const LEAF_V = VCOM + LEAFCOL + /* glsl */ `
 attribute vec3 aP, aNn; attribute vec4 aR;            // where on the crown, which way it faces | size, turn, cell, tone
 attribute vec4 iA, iB;
-uniform float uSpecies, uLift, uGrow, uNear; uniform vec3 uWash;   // uWash: the craft, whose wake shakes the leaves
+uniform float uSpecies, uLift, uGrow;
 varying vec3 vW, vN, vC; varying vec2 vUv; varying float vA, vSnow;
 void main() {
-  float wh = wAt(iA.x); vec4 se = leafSeason(iB.w, wh);
+  float wh = wAt(iA.xy); vec4 se = leafSeason(iB.w, wh);
   float pine = step(1.5, uSpecies) * step(uSpecies, 2.5);
   float keep = mix(step(se.x * 1.12, fract(aR.w * 7.3 + aR.y)) , 1.0, pine);
   float c = cos(iA.z), s = sin(iA.z), b = season(iB.xyz, wh);
@@ -346,9 +353,9 @@ void main() {
   vec3 away = w - uWash; float near = exp(-dot(away, away) * 0.03);
   w += vec3(gust * 0.09, gust * 0.03, 0.0) + normalize(away + 0.001) * near * 0.9;
   vW = w;
-  vec4 v = viewMatrix * vec4(bend(w), 1.0);
+  vec4 v = viewMatrix * vec4(w, 1.0);
   float a = aR.y + gust * 0.07 + near * 1.5, ca = cos(a), sa = sin(a);
-  vec2 k = vec2(ca * position.x - sa * position.y, sa * position.x + ca * position.y) * aR.x * iA.w * uGrow * keep * smoothstep(1.0, 4.5, -v.z) * mix(1.0, smoothstep(4.5, 13.0, distance(vec2(iA.x, -iA.y), uCam.xz)), step(abs(iA.x), 24.0) * uNear);
+  vec2 k = vec2(ca * position.x - sa * position.y, sa * position.x + ca * position.y) * aR.x * iA.w * uGrow * keep * smoothstep(1.0, 4.5, -v.z) * clamp((part(vec3(iA.x, b, -iA.y), iA.w, 2.8, 6.8) * 1.3 - fract(aR.w * 5.7 + aR.y)) * 4.0, 0.0, 1.0);
   v.xy += k; v.z += aR.x * 0.35;
   gl_Position = projectionMatrix * v;
   vC = leafColour(uSpecies, se, iB.w, fract(aR.w * 3.1), aR.w);
@@ -363,7 +370,7 @@ void main() {
   if (vW.y > uClipHi || vW.y < uFloor - 0.02) discard;
   vec4 t = texture2D(uAtlas, vUv);
   if (t.r < 0.36) discard;
-  vec3 N = normalize(vN), b = brush(vW.xz * 0.07 + vW.y * 0.05); seasons(vW.x);
+  vec3 N = normalize(vN), b = brush(vW.xz * 0.07 + vW.y * 0.05); seasons(vec2(vW.x, -vW.z));
   vec3 c = vC * (0.70 + 0.62 * t.g);
   c = mix(c, vec3(0.90, 0.93, 0.99), vSnow * smoothstep(0.0, 0.55, N.y + (t.g - 0.5) * 0.6));
   gl_FragColor = finish(shade(c, N, vA, 0.85 * (1.0 - 0.6 * vSnow), 0.0, b, shadowAt(vW, N, b) * 0.8), b, 0.58);
@@ -371,10 +378,10 @@ void main() {
 
 // Grass, flowers, reeds: tufts that lean from the wind and from you.
 export const GRASS_V = VCOM + /* glsl */ `
-attribute vec4 iA, iB; uniform vec3 uWash;            // x, y, size, cell+tone | three grounds, seed
+attribute vec4 iA, iB;                               // x, y, size, cell+tone | three grounds, seed
 varying vec3 vW, vN, vC; varying vec2 vUv; varying float vTip;
 void main() {
-  float w = wAt(iA.x), g = season(iB.xyz, w), sd = iB.w, s = w / 6.0 + (fract(sd * 5.7) - 0.5) * 0.4;
+  float w = wAt(iA.xy), g = season(iB.xyz, w), sd = iB.w, s = w / 6.0 + (fract(sd * 5.7) - 0.5) * 0.4;
   float wi = smoothstep(-0.2, -0.6, s), au = smoothstep(0.1, 0.55, s), cell = floor(iA.w), tone = fract(iA.w), fl = step(9.5, cell);
   float size = iA.z * (1.0 - 0.72 * wi) * step(0.25, g);
   float h = position.y + 0.5;
@@ -390,7 +397,7 @@ void main() {
   float pk = fract(sd * 13.7);
   vec3 petal = pk < 0.3 ? vec3(0.98, 0.94, 0.80) : pk < 0.55 ? vec3(0.95, 0.46, 0.36) : pk < 0.8 ? vec3(0.60, 0.44, 0.88) : vec3(0.99, 0.80, 0.26);
   vC = mix(c, petal * (1.0 - 0.4 * au), fl * (1.0 - wi) * smoothstep(0.35, 0.55, h));
-  gl_Position = projectionMatrix * viewMatrix * vec4(bend(p), 1.0);
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   vUv = (vec2(mod(cell, 4.0), floor(cell / 4.0)) + vec2(position.x + 0.5, h)) * 0.25;
 }`;
 export const GRASS_F = FCOM + /* glsl */ `
@@ -400,8 +407,8 @@ void main() {
   if (vW.y > uClipHi || vW.y < uFloor - 0.02) discard;
   vec4 t = texture2D(uAtlas, vUv);
   if (t.r < 0.4) discard;
-  vec3 b = brush(vW.xz * 0.05), N = normalize(vN); seasons(vW.x);
-  vec3 c = vC * (0.62 + 0.55 * t.g) * (0.62 + 0.55 * vTip);
+  vec3 b = brush(vW.xz * 0.05), N = normalize(vN); seasons(vec2(vW.x, -vW.z));
+  vec3 c = vC * (0.68 + 0.46 * t.g) * (0.80 + 0.36 * vTip);
   gl_FragColor = finish(shade(c, N, 0.55 + 0.45 * vTip, 0.8 * vTip, 0.0, b, shadowAt(vW, N, b)), b, 0.5);
 }`;
 
@@ -417,7 +424,7 @@ void main() {
   vec3 p = rotQ(q * iS, iQ) + iP;
   vL = position; vW = press(g2t(p)); vN = g2t(rotQ(aN.xyz / max(iS, vec3(1e-3)), iQ));
   vC = aC; vA = aN.w; vM = iM;
-  gl_Position = projectionMatrix * viewMatrix * vec4(bend(vW), 1.0);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
 export const BODY_F = FCOM + /* glsl */ `
 uniform float uIrid, uTrans, uGloss;
@@ -433,7 +440,7 @@ void main() {
     if (uClipHi < 9e3) { gl_FragColor = vec4(section(vM.z, vL.xy, vec2(vW.x, -vW.z), vM.x, 0.0), 0.0); return; }
     N = -N;
   }
-  seasons(0.0);
+  seasons(uPos);
   vec3 b = brushTri(vL * 2.0 + vM.y, N, 0.30), V = normalize(uCam - vW);
   float nv = max(dot(N, V), 0.0);
   vec3 c = vC.rgb;
@@ -472,7 +479,7 @@ void main() {
   vec3 q = position; q.z += uFlex * q.x * q.x;
   vW = g2t(rotQ(q * iS, iQ) + iP); vSt = iM.z;
   vec3 n = g2t(rotQ(aN.xyz / max(iS, vec3(1e-3)), iQ));
-  mat4 M = projectionMatrix * viewMatrix; vec4 c = M * vec4(bend(vW), 1.0); vec2 d = (M * vec4(n, 0.0)).xy * uRes; float l = length(d);
+  mat4 M = projectionMatrix * viewMatrix; vec4 c = M * vec4(vW, 1.0); vec2 d = (M * vec4(n, 0.0)).xy * uRes; float l = length(d);
   c.xy += (l > 1e-5 ? d / l : vec2(0.0)) / (uRes * 0.5) * c.w * 1.7 * uDpr * smoothstep(0.0, 0.5, uInk);
   c.z += 0.0002 * c.w; gl_Position = c;
 }`;
@@ -495,7 +502,7 @@ void main() {
   float s = max(dot(d, uSun), 0.0);
   vec3 c = min(t.rgb, vec3(1.02)) + uSunNow * (pow(s, 900.0) * 1.4 + pow(s, 90.0) * 0.16 + pow(s, 12.0) * 0.03);
   // on the page side of things the sky is only an engraved horizon; paint comes in from below, in strokes
-  vec2 q = vec2(atan(d.x, -d.z), d.y);
+  vec2 q = vec2(d.x + 0.7 * d.z, d.y);
   float n = texture2D(uBrush, q * vec2(0.55, 1.1)).g * 0.6 + texture2D(uBrush, q * vec2(1.7, 3.1) + 0.3).r * 0.4;
   float k = smoothstep(-0.05, 0.05, uSkyPaper * 1.7 - 0.35 - (n - 0.5) * 0.9 - (1.0 - clamp(d.y * 1.5, 0.0, 1.0)) * 0.35);
   vec3 page = mix(uPaper, vec3(0.45, 0.43, 0.38), t.a * 0.75);
@@ -510,32 +517,37 @@ varying vec2 vUv;
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float ns(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + 1.0), f.x), f.y); }
 float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 7; i++) { v += a * ns(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.7; a *= 0.5; } return v; }
+float ridge(float q, float f) { return (0.235 - 0.052 * f) * (0.35 + 0.9 * fbm(vec2(q, 3.1 * f))) + 0.02 * ns(vec2(q * 7.0, f)) + (f > 1.5 ? 0.010 * ns(vec2(q * 42.0, 1.0)) : 0.0); }
 float cloud(vec2 p) { vec2 w = vec2(fbm(p * 1.3 + uSeed), fbm(p * 1.3 + 9.2 + uSeed)); return fbm(p + (w - 0.5) * 1.5); }
 void main() {
-  float az = (vUv.x - 0.5) * 3.75, el = vUv.y * 1.62 - 0.14;
+  float az = (vUv.x - 0.5) * 6.2831853, el = vUv.y * 1.62 - 0.14;
+  // behind you, where the ends of the picture meet, each noise is mixed with itself from the other end
+  float far_ = az - sign(az) * 6.2831853, kz = 0.5 * smoothstep(2.35, 3.1415927, abs(az));
   vec3 d = vec3(sin(az) * cos(el), sin(el), -cos(az) * cos(el));
   float s = max(dot(d, uSun), 0.0);
   vec3 c = mix(uHor, uMid, smoothstep(0.0, 0.42, el)); c = mix(c, uZen, smoothstep(0.30, 1.25, el));
   c = mix(c, uGlow, (0.66 * pow(s, 7.0) + 0.26 * pow(s, 1.8)) * smoothstep(0.8, 0.0, el));
-  c *= 0.97 + 0.06 * texture2D(uBrush, vec2(az, el) * vec2(0.9, 1.6)).g;
+  c *= 0.97 + 0.06 * mix(texture2D(uBrush, vec2(az, el) * vec2(0.9, 1.6)).g, texture2D(uBrush, vec2(far_, el) * vec2(0.9, 1.6)).g, kz);
   // cloud banks: flat-bottomed, piled up, bright on the side toward the sun
   float y = max(el, 0.012);
-  vec2 p = vec2(az * 2.1, 1.9 * log(y + 0.16) + 3.0);
-  vec2 L = normalize(vec2(atan(uSun.x, -uSun.z) - az, asin(uSun.y) - el) + 1e-4) * 0.16;
+  float up_ = 1.9 * log(y + 0.16) + 3.0, dz = atan(uSun.x, -uSun.z) - az; dz -= 6.2831853 * floor(dz / 6.2831853 + 0.5);
+  vec2 p = vec2(az * 2.1, up_), p2 = vec2(far_ * 2.1, up_);
+  vec2 L = normalize(vec2(dz, asin(uSun.y) - el) + 1e-4) * 0.16;
   float n = cloud(p), m = cloud(p + L), cov = uCover - 0.06 * smoothstep(0.5, 1.2, el);
+  if (kz > 0.0) { n = mix(n, cloud(p2), kz); m = mix(m, cloud(p2 + L), kz); }
   float a = smoothstep(1.0 - cov, 1.0 - cov + 0.085, n) * smoothstep(0.02, 0.10, el);
   float lit = clamp(0.5 + (n - m) * 5.2, 0.0, 1.0), th = smoothstep(1.0 - cov, 1.0 - cov + 0.32, n);
   vec3 cc = mix(uCloudD, uCloudL, lit) + uGlow * (0.20 * pow(s, 5.0)) * (1.0 - 0.7 * th);
   c = mix(c, cc, a * 0.94);
-  float ci = smoothstep(0.52, 0.80, fbm(vec2(az * 1.5 + el, el * 9.0) + 31.0 + uSeed)) * smoothstep(0.28, 0.7, el);
+  float ci = smoothstep(0.52, 0.80, mix(fbm(vec2(az * 1.5 + el, el * 9.0) + 31.0 + uSeed), fbm(vec2(far_ * 1.5 + el, el * 9.0) + 31.0 + uSeed), kz)) * smoothstep(0.28, 0.7, el);
   c = mix(c, mix(uCloudL, c, 0.3), ci * 0.5);
   // four ranges of hills, each a step further into the haze; alpha keeps their outlines for the engraving
   float line = 0.0;
   for (int i = 0; i < 4; i++) {
-    float f = float(i), q = az * (2.0 + f * 1.1) + f * 13.7 + uSeed;
-    float r = (0.235 - 0.052 * f) * (0.35 + 0.9 * fbm(vec2(q, 3.1 * f))) + 0.02 * ns(vec2(q * 7.0, f)) + (f > 1.5 ? 0.010 * ns(vec2(q * 42.0, 1.0)) : 0.0);
+    float f = float(i), q = az * (2.0 + f * 1.1) + f * 13.7 + uSeed, q2 = far_ * (2.0 + f * 1.1) + f * 13.7 + uSeed;
+    float r = ridge(q, f); if (kz > 0.0) r = mix(r, ridge(q2, f), kz);
     float in_ = smoothstep(0.002, -0.002, el - r), up = clamp((r - el) / max(r, 0.01), 0.0, 1.0);
-    float face = fbm(vec2(q * 3.1 + el * 9.0, el * 22.0));
+    float face = mix(fbm(vec2(q * 3.1 + el * 9.0, el * 22.0)), fbm(vec2(q2 * 3.1 + el * 9.0, el * 22.0)), kz);
     vec3 h = mix(uHillF, uHillN, f / 3.0) * (0.84 + 0.34 * face);
     h = mix(h, mix(uCloudL, uHillF, 0.25), uSnow * (1.0 - f * 0.28) * smoothstep(0.55, 0.0, up + (face - 0.5) * 0.9));
     h = mix(h, mix(uHor, uGlow, pow(s, 4.0)), (0.62 - 0.17 * f) * smoothstep(0.0, 1.0, up * 0.7 + 0.35));
@@ -550,7 +562,7 @@ export const DAB_V = VCOM + /* glsl */ `
 attribute vec3 iP; attribute vec4 iR, iC;             // place | size, turn, cell, stretch | colour, glow
 varying vec3 vW; varying vec2 vUv; varying vec4 vC;
 void main() {
-  vW = g2t(iP); vec4 v = viewMatrix * vec4(bend(vW), 1.0);
+  vW = g2t(iP); vec4 v = viewMatrix * vec4(vW, 1.0);
   float c = cos(iR.y), s = sin(iR.y); vec2 q = position.xy * vec2(iR.w, 1.0) * iR.x * smoothstep(1.5, 7.0, -v.z);
   v.xy += vec2(c * q.x - s * q.y, s * q.x + c * q.y);
   gl_Position = projectionMatrix * v; vC = iC;
@@ -562,29 +574,29 @@ void main() {
   if (vW.y > uClipHi || vW.y < uFloor - 0.02) discard;
   vec4 t = texture2D(uAtlas, vUv);
   if (t.r < 0.4) discard;
-  seasons(vW.x); vec3 lit = vC.rgb * (uSkyAmb + uSunCol * 0.75), c = mix(lit, vC.rgb * 1.5, clamp(vC.a, 0.0, 1.0)) * (0.72 + 0.5 * t.g);
+  seasons(vec2(vW.x, -vW.z)); vec3 lit = vC.rgb * (uSkyAmb + uSunCol * 0.75), c = mix(lit, vC.rgb * 1.5, clamp(vC.a, 0.0, 1.0)) * (0.72 + 0.5 * t.g);
   float d; c = air(wash(c, vec3(t.g)), d);
   gl_FragColor = vec4(c, 0.4);
 }`;
 export const TRAIL_V = VCOM + /* glsl */ `
 attribute vec4 aT; varying vec3 vW; varying vec3 vT;    // side, age, strength
-void main() { vW = g2t(position); vT = aT.xyz; gl_Position = projectionMatrix * viewMatrix * vec4(bend(vW), 1.0); }`;
+void main() { vW = g2t(position); vT = aT.xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
 export const TRAIL_F = FCOM + /* glsl */ `
 varying vec3 vT; uniform vec3 uTint;
 void main() {
   if (vW.y > uClipHi) discard;
-  seasons(0.0); float b = brush(vec2(vT.x * 0.12, vW.z * 0.05)).b, a = (1.0 - vT.y) * (1.0 - vT.y) * smoothstep(1.0, 0.55, abs(vT.x)) * (0.55 + 0.9 * b);
+  seasons(uPos); float b = brush(vec2(vT.x * 0.12, vW.z * 0.05)).b, a = (1.0 - vT.y) * (1.0 - vT.y) * smoothstep(1.0, 0.55, abs(vT.x)) * (0.55 + 0.9 * b);
   gl_FragColor = vec4(uTint * (uSkyAmb + uSunCol * 0.8), a * 0.5 * vT.z * (1.0 - uInk));
 }`;
 
 // ================================================================ ink on the page: segments and marks
 export const SEG_V = VCOM + /* glsl */ `
 attribute vec4 iSeg; attribute vec2 iSty; uniform float uFloor, uDpr; uniform vec2 uRes;
-varying vec2 vS; varying float vTone, vX;
+varying vec2 vS, vG; varying float vTone;
 void main() {
-  vX = mix(iSeg.x, iSeg.z, position.x);
+  vG = mix(iSeg.xy, iSeg.zw, position.x);
   mat4 M = projectionMatrix * viewMatrix;
-  vec4 A = M * vec4(bend(vec3(iSeg.x, uFloor + 0.012, -iSeg.y)), 1.0), B = M * vec4(bend(vec3(iSeg.z, uFloor + 0.012, -iSeg.w)), 1.0);
+  vec4 A = M * vec4(vec3(iSeg.x, uFloor + 0.012, -iSeg.y), 1.0), B = M * vec4(vec3(iSeg.z, uFloor + 0.012, -iSeg.w), 1.0);
   if (A.w < 0.3 || B.w < 0.3) { gl_Position = vec4(3.0, 3.0, 3.0, 1.0); return; }
   vec2 h = uRes * 0.5, a = A.xy / A.w * h, b = B.xy / B.w * h, d = b - a; float l = length(d); d = l > 1e-4 ? d / l : vec2(1.0, 0.0);
   float w = iSty.x * uDpr * 0.5;
@@ -593,10 +605,10 @@ void main() {
   vec4 C = mix(A, B, position.x); gl_Position = vec4(p / h * C.w, C.z - 0.0004 * C.w, C.w);
 }`;
 export const SEG_F = /* glsl */ `
-precision highp float; varying vec2 vS; varying float vTone, vX; uniform float uSegA, uSlit, uSlitX, uHalf;
+precision highp float; varying vec2 vS, vG; varying float vTone; uniform float uSegA, uSlit, uSlitX, uHalf;
 void main() {
 #ifdef PAGE
-  if (abs(vX) > uHalf + 2.0) discard;
+  if (length(vG) > uHalf + 2.0) discard;
 #endif
   if (abs(gl_FragCoord.x - uSlitX) > uSlit) discard;
   float a = 1.0 - smoothstep(vS.y - 0.5, vS.y + 0.5, abs(vS.x));
@@ -607,7 +619,7 @@ export const MARK_V = VCOM + /* glsl */ `
 attribute vec4 iA, iB; uniform float uFloor, uDpr; uniform vec2 uRes;   // x, y, radius in units, turn | kind, tone, alpha, least radius in px
 varying vec2 vQ; varying vec4 vB; varying float vR;
 void main() {
-  vec4 C = projectionMatrix * viewMatrix * vec4(bend(vec3(iA.x, uFloor + 0.02, -iA.y)), 1.0);
+  vec4 C = projectionMatrix * viewMatrix * vec4(vec3(iA.x, uFloor + 0.02, -iA.y), 1.0);
   if (C.w < 0.3) { gl_Position = vec4(3.0, 3.0, 3.0, 1.0); return; }
   float px = projectionMatrix[1][1] * uRes.y * 0.5 / C.w, r = max(iA.z * px, iB.w * uDpr);
   vec2 q = position.xy * 2.0 * (r + 1.5);

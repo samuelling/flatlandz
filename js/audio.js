@@ -128,7 +128,7 @@ export class Sound {
 
   event(e, G) {
     if (!this.ctx || this.ctx.state !== 'running' || !this.on || G.quiet) return;
-    const t = this.ctx.currentTime, W = smooth(1.2, 2, G.vd), pan = e.p ? clamp((e.p[0] - G.P.p[0]) / 18, -1, 1) * W : 0, far = e.p ? 1 / (1 + Math.max(0, e.p[1] - G.P.p[1] - 14) * 0.028) : 1;
+    const t = this.ctx.currentTime, W = smooth(1.2, 2, G.vd), dx = e.p ? e.p[0] - G.P.p[0] : 0, dy = e.p ? e.p[1] - G.P.p[1] : 0, pan = clamp((dx * G.R[0] + dy * G.R[1]) / 18, -1, 1) * W, far = 1 / (1 + Math.max(0, Math.hypot(dx, dy) - 12) * 0.03);
     switch (e.type) {
       // you fire eight times a second, so it had better be no more than a finger on a tabletop
       case 'shot': if (this.lim('shot', 0.07)) this.hit('tap', 0, 0.10 + 0.03 * (e.n % 2), { rate: 1 - 0.06 * (e.n % 4) }); break;

@@ -4,10 +4,11 @@ import { clamp } from './core.js';
 const DIAL = 150;                                  // points of thumb for one whole dimension
 const FLICK = 0.26;                                // points a millisecond at release: faster than this is a flick, one dimension exactly
 const SLIDE = 22;                                  // points of thumb for one unit of w
+const STICK = 50;                                  // points from where your left thumb landed to full speed
 
 export class Input {
   constructor(stage) {
-    this.keys = new Set(); this.mouse = { x: innerWidth / 2, y: innerHeight * 0.4, seen: false };
+    this.keys = new Set(); this.mouse = { x: innerWidth / 2, y: innerHeight * 0.4, seen: false, t: -1e9, down: false };
     this.touch = false; this.L = null; this.R = null; this.wheel = 0; this.tapped = false; this.once = {}; this.goto = 0; this.rail = null; this.on = {}; this.idle = 0;
     this.knobL = document.getElementById('thumbL'); this.knobR = document.getElementById('thumbR');
 
@@ -35,7 +36,7 @@ export class Input {
         if (r && e.clientX > r.x - 30 && e.clientY > r.y1 - 24 && e.clientY < r.y0 + 24) t.tick = clamp(Math.round(1 + (3 * (r.y0 - e.clientY)) / (r.y0 - r.y1)), 1, 4);
         if (!t.tick && e.clientX < innerWidth * 0.55 && !this.L) this.L = t; else if (!this.R) this.R = t; else if (!this.L) this.L = t;
         this.knobs();
-      } else { this.setTouch(false); this.move(e); if (e.button === 2) this.once.dash = true; }
+      } else { this.setTouch(false); this.move(e); this.mouse.t = performance.now(); if (e.button === 2) this.once.dash = true; else this.mouse.down = true; }
     });
     addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'touch') { this.move(e); return; }
@@ -43,7 +44,7 @@ export class Input {
       this.knobs();
     });
     const up = (e) => {
-      if (e.pointerType !== 'touch') return;
+      if (e.pointerType !== 'touch') { this.mouse.down = false; return; }
       for (const s of ['L', 'R']) {
         const t = this[s]; if (!t || t.id !== e.pointerId) continue;
         const n = e.timeStamp, ms = n - t.t, dx = t.x - t.x0, dy = t.y - t.y0; this[s] = null;
@@ -64,9 +65,16 @@ export class Input {
   }
 
   fire(k) { if (this.on[k]) this.on[k](); }
-  move(e) { if (this.touch && !e.movementX && !e.movementY) return; this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.seen = true; this.setTouch(false); }
+  move(e) { if (this.touch && !e.movementX && !e.movementY) return; if (Math.hypot(e.clientX - this.mouse.x, e.clientY - this.mouse.y) > 1) this.mouse.t = performance.now(); this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.seen = true; this.setTouch(false); }
+  // a mouse that has just moved, or is held down, aims; left alone, it lets the craft aim for itself
+  aiming() { const m = this.mouse; return !this.touch && m.seen && (m.down || performance.now() - m.t < 2400); }
   setTouch(v) { if (this.touch === v) return; this.touch = v; document.body.classList.toggle('touch', v); }
-  knobs() { for (const [t, el] of [[this.L, this.knobL], [this.R, this.knobR]]) { if (!el) continue; el.classList.toggle('on', !!t); if (t) { el.style.transform = `translate(${t.x}px, ${t.y}px)`; el.dataset.axis = t.axis; } } }
+  knobs() {
+    const L = this.L, R = this.R, a = this.knobL, b = this.knobR; if (!a || !b) return;
+    a.classList.toggle('on', !!L); b.classList.toggle('on', !!R);
+    if (L) { const x = L.x - L.x0, y = L.y - L.y0, k = Math.min(1, STICK / (Math.hypot(x, y) || 1)); a.style.transform = `translate(${L.x0}px, ${L.y0}px)`; a.style.setProperty('--x', x * k + 'px'); a.style.setProperty('--y', y * k + 'px'); }
+    if (R) { b.style.transform = `translate(${R.x}px, ${R.y}px)`; b.dataset.axis = R.axis; }
+  }
 
   // one frame's worth of intentions
   sample(dt) {
@@ -77,7 +85,12 @@ export class Input {
     o.ws = (h('KeyE') ? 1 : 0) - (h('KeyQ') ? 1 : 0);
     o.dial = ((h('KeyX', 'BracketRight') ? 1 : 0) - (h('KeyZ', 'BracketLeft') ? 1 : 0)) * 1.1 * dt + this.wheel * 0.0026; this.wheel = 0;
     const L = this.L, R = this.R;
-    if (L) { o.drag = [L.x - L.lx, L.ly - L.y]; L.lx = L.x; L.ly = L.y; }                     // the craft goes where the finger goes
+    if (L) {
+      // a stick wherever your thumb lands; reach too far and it comes along
+      let x = L.x - L.x0, y = L.y - L.y0; const l = Math.hypot(x, y), over = l - STICK * 1.25;
+      if (over > 0) { L.x0 += (x / l) * over; L.y0 += (y / l) * over; x = L.x - L.x0; y = L.y - L.y0; this.knobs(); }
+      const m = Math.hypot(x, y), k = clamp((m - 5) / (STICK - 5), 0, 1); if (k > 0) { o.mx = (x / m) * k; o.my = (-y / m) * k; }
+    }
     if (R) {
       const dx = R.x - R.x0, dy = R.y - R.y0;
       if (!R.axis && R.far > 11) { R.axis = this.openW && Math.abs(dx) > Math.abs(dy) ? 'w' : 'd'; R.ax = R.x; R.ay = R.y; }

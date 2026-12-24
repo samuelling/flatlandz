@@ -1,7 +1,7 @@
 // Everything drawn with a pen over the picture: the dimension dial and its trace, labels,
 // the history of the line, what an inhabitant of the page sees, the gun-sight.
 import { clamp, lerp, smooth, TAU, W_MAX } from '../core.js';
-import { HALF, L } from '../land.js';
+import { RIM } from '../land.js';
 import { pageView } from './painter.js';
 import { lineCut } from '../slice.js';
 
@@ -48,6 +48,7 @@ export class Overlay {
     if (G.point > 0.001) { this.point(G, painter); return; }
     this.pops(G, painter, fx, tau);
     this.offers(G, painter, ui, tau);
+    this.edges(G, painter, u, tau, e);
     this.sight(G, painter, ui, tau, dtr);
     this.dial(G, ui, dtr);
     if (ui.bars) this.bars(ui.bars());
@@ -101,7 +102,7 @@ export class Overlay {
       g.strokeStyle = css(INK, 0.9 * a); g.lineWidth = 1; g.beginPath(); g.moveTo(cx - w, yy); g.lineTo(cx + w, yy); for (const t of [-1, 0, 1]) { g.moveTo(cx + t * w, yy); g.lineTo(cx + t * w, yy - 5); } g.stroke();
       g.fillStyle = css(RED, a); g.beginPath(); g.moveTo(px, yy - 2); g.lineTo(px - 5, yy - 11); g.lineTo(px + 5, yy - 11); g.fill(); g.shadowBlur = 0;
       T('winter', cx - w - 9, yy + 4, sz * 0.92, css(INK, a), { italic: true, align: 'right' }); T('autumn', cx + w + 9, yy + 4, sz * 0.92, css(INK, a), { italic: true });
-      for (const f of G.foes) if (f.t > 0 && f.type !== 'gate' && f.r[1] < 70 && Math.abs(f.p[3]) < 7) { const q = cx + (clamp(f.p[3], -6, 6) / W_MAX) * w; g.strokeStyle = css(INK, 0.7 * a); g.beginPath(); g.moveTo(q, yy + 2); g.lineTo(q, yy + 7); g.stroke(); }
+      for (const f of G.foes) if (f.t > 0 && f.type !== 'gate' && Math.abs(f.p[3]) < 7) { const q = cx + (clamp(f.p[3], -6, 6) / W_MAX) * w; g.strokeStyle = css(INK, 0.7 * a); g.beginPath(); g.moveTo(q, yy + 2); g.lineTo(q, yy + 7); g.stroke(); }
     }
   }
 
@@ -110,21 +111,21 @@ export class Overlay {
     const g = this.g, fg = this.fg, al = (1 - smooth(0.12, 0.4, tau)) * (1 - smooth(0, 0.5, e)), page = tau < 0.03, sz = this.phone ? 14 : 16, P = G.P.p, v = pageView(this.W, this.H);
     if (al < 0.02) return;
     const at = (x, y, h) => painter.project(x, y, page ? P[2] : h, page);
-    // distance flown, at the stakes
-    const open = smooth(0.8, 1, u) * (1 - smooth(0, 0.1, tau)), left = this.W / 2 - (HALF + 2) * v.s;
-    if (open > 0.02) for (let y = Math.ceil((G.Y - 14) / 64) * 64; y < G.Y + 62; y += 64) { const s = at(-(HALF + 2), y, P[2]); if (s && left > 40) this.text(String(y), s[0] - 14, s[1] + 5, sz * 0.94, css(GREY, open * al), { align: 'right' }); }
+    // the quarters of the compass, outside the neat line, and how far across it is
+    const open = smooth(0.8, 1, u) * (1 - smooth(0, 0.1, tau));
+    if (open > 0.02) for (const [c, x, y] of [['N', 0, 1], ['E', 1, 0], ['S', 0, -1], ['W', -1, 0]]) { const s = at(x * (RIM + 5.4), y * (RIM + 5.4), P[2]); if (s) this.text(c, s[0], s[1] + 6, sz * 1.1, css(GREY, open * al), { align: 'center', italic: true }); }
     // what has just come into the slice, and from where
     const said = [];
     for (const n of G.notes) {
       const f = n.f; if (f.dead || !f.present || !f.wave || said.length > 2) continue;
       const s = at(f.p[0], f.p[1], f.p[2]); if (!s || s[1] < 60 || s[1] > this.H - 40 || said.some((q) => Math.abs(q[1] - s[1]) < 34 || q[0] === n.text)) continue; said.push([n.text, s[1]]);
-      const a = al * smooth(0, 0.2, n.t) * (1 - smooth(1.7, 2.4, n.t)), r = f.R * v.s + 8, side = s[0] > this.W * 0.62 || u < 0.3 ? 1 : 1;
+      const a = al * smooth(0, 0.2, n.t) * (1 - smooth(1.7, 2.4, n.t)), r = f.R * v.s + 8, side = s[0] > this.W * 0.56 && u > 0.3 ? -1 : 1;
       g.strokeStyle = css(fg, 0.5 * a); g.lineWidth = 0.8; g.beginPath(); g.moveTo(s[0] + side * (r - 6), s[1]); g.lineTo(s[0] + side * (r + 12), s[1]); g.stroke();
-      this.text(n.text, s[0] + side * (r + 16), s[1] + 5, sz, css(fg, a), { italic: true });
+      this.text(n.text, s[0] + side * (r + 16), s[1] + 5, sz, css(fg, a), { italic: true, align: side < 0 ? 'right' : 'left' });
     }
     // the edges of the slit while it is opening
     if (u > 0.004 && u < 0.995 && tau <= 0) {
-      const cx = this.W / 2 + P[0] * v.s, w = painter.slitPx, a = smooth(0, 0.06, u) * al;
+      const cx = painter.lineX, w = painter.slitPx, a = smooth(0, 0.06, u) * al;
       g.strokeStyle = css(GREY, 0.8 * a); g.lineWidth = 0.8; g.beginPath(); for (const s of [-1, 1]) { g.moveTo(cx + s * w, 0); g.lineTo(cx + s * w, this.H); } g.stroke();
     }
   }
@@ -132,22 +133,22 @@ export class Overlay {
   // ================================================================ Lineland, after E. J. Marey's train timetable: the line now, and beside it every place its contents have been
   marey(G, painter, u, dtr, vis) {
     const g = this.g, v = pageView(this.W, this.H), P = G.P.p, a = (1 - smooth(0.02, 0.5, u)) * vis, d = this.dpr, sp = this.port ? 34 : 62, H = this.c.height;
-    const X = P[0], cx = this.W / 2 + X * v.s, yOf = (y) => (this.H / 2 - (y - G.Y - v.yc) * v.s) * d;
+    const F = G.F, R = G.R, C = painter.centre(), cx = painter.lineX || this.W / 2, off = (P[0] - C[0]) * F[0] + (P[1] - C[1]) * F[1], yOf = (y) => (this.H / 2 - (y + off) * v.s) * d, al = (x, y) => (x - P[0]) * F[0] + (y - P[1]) * F[1], here = P[0] * F[0] + P[1] * F[1], ext = this.H / v.s;      // places along the line are measured from you
     if (G.dtLast > 0 && painter.runs) {
       this.carry += dtr * sp * d; const n = Math.min(24, Math.floor(this.carry)); this.carry -= n;
       if (n > 0) {
         const q = this.sg, h0 = this.head;
         for (const x of h0 + n > this.cols ? [h0, h0 - this.cols] : [h0]) {
           q.clearRect(x, 0, n, H);
-          // the ground slides back at the speed you fly: every eighth unit is one of its lines
-          q.fillStyle = 'rgba(150,146,134,0.42)'; for (let y = Math.ceil((G.Y - 14) / 8) * 8; y < G.Y + 60; y += 8) q.fillRect(x, yOf(y), n, (y % 64 === 0 ? 1.6 : 0.8) * d);
+          // the ground slides by as you move: every eighth unit is one of its lines
+          q.fillStyle = 'rgba(150,146,134,0.42)'; for (let y = Math.ceil((here - ext) / 8) * 8; y < here + ext; y += 8) q.fillRect(x, yOf(y - here), n, (y % 64 === 0 ? 1.6 : 0.8) * d);
           for (const [part, f, t] of painter.runs) {
-            const iv = lineCut(painter.bag, f, t, X, this.iv), red = part[6] === 1, core = part[0] === 'nucleus'; if (part[0] === 'gyro') continue;
+            const iv = lineCut(painter.bag, f, t, P[0], P[1], F, this.iv), red = part[6] === 1, core = part[0] === 'nucleus'; if (part[0] === 'gyro') continue;
             q.fillStyle = red ? 'rgba(168,38,29,0.8)' : core ? 'rgba(22,20,15,0.92)' : 'rgba(22,20,15,0.42)';
             for (let i = 0; i < iv.length; i += 2) { const y0 = yOf(iv[i + 1]), y1 = yOf(iv[i]); if (red) q.fillRect(x, (y0 + y1) / 2 - 1.1 * d, n, 2.2 * d); else q.fillRect(x, y0, n, Math.max(d, y1 - y0)); }
           }
-          q.fillStyle = 'rgba(168,38,29,0.55)'; for (const s of G.shots) q.fillRect(x, yOf(s.y) - 0.6 * d, n, 1.2 * d);
-          q.fillStyle = 'rgba(22,20,15,0.95)'; for (const b of G.bolts) if (Math.abs(b.x - X) < 1.2) q.fillRect(x, yOf(b.y) - 1.4 * d, n, 2.8 * d);
+          q.fillStyle = 'rgba(168,38,29,0.55)'; for (const s of G.shots) q.fillRect(x, yOf(al(s.x, s.y)) - 0.6 * d, n, 1.2 * d);
+          q.fillStyle = 'rgba(22,20,15,0.95)'; for (const b of G.bolts) if (Math.abs((b.x - P[0]) * R[0] + (b.y - P[1]) * R[1]) < 1.2) q.fillRect(x, yOf(al(b.x, b.y)) - 1.4 * d, n, 2.8 * d);
         }
         this.head = (h0 + n) % this.cols; this.filled = Math.min(this.cols, (this.filled || 0) + n);
       }
@@ -171,21 +172,21 @@ export class Overlay {
 
   // ================================================================ what an inhabitant of the page sees: one line, brighter where it is nearer
   eye(G, painter, a) {
-    const g = this.g, W = this.W, P = G.P.p, N = Math.min(420, Math.round(W / 3)), fov = 1.75, z = (this.zb ||= new Float32Array(512)).fill(1e9), id = (this.id ||= new Uint8Array(512)).fill(0), T = Math.tan(fov / 2);
+    const g = this.g, W = this.W, P = G.P.p, F = G.F, R = G.R, N = Math.min(420, Math.round(W / 3)), fov = 1.75, z = (this.zb ||= new Float32Array(512)).fill(1e9), id = (this.id ||= new Uint8Array(512)).fill(0), T = Math.tan(fov / 2);
     const put = (bag, f, t, tone) => {
       const A = bag.a;
       for (let i = f * 4; i < t * 4; i += 4) {
-        const y0 = A[i + 1] - P[1], y1 = A[i + 3] - P[1]; if (y0 < 0.7 || y1 < 0.7) continue;
-        let c0 = ((A[i] - P[0]) / y0 / T * 0.5 + 0.5) * N, c1 = ((A[i + 2] - P[0]) / y1 / T * 0.5 + 0.5) * N, d0 = y0, d1 = y1;
+        const ax = A[i] - P[0], ay = A[i + 1] - P[1], bx = A[i + 2] - P[0], by = A[i + 3] - P[1], y0 = ax * F[0] + ay * F[1], y1 = bx * F[0] + by * F[1]; if (y0 < 0.7 || y1 < 0.7) continue;
+        let c0 = ((ax * R[0] + ay * R[1]) / y0 / T * 0.5 + 0.5) * N, c1 = ((bx * R[0] + by * R[1]) / y1 / T * 0.5 + 0.5) * N, d0 = y0, d1 = y1;
         if (c0 > c1) { [c0, c1, d0, d1] = [c1, c0, d1, d0]; } if (c1 < 0 || c0 > N) continue;
         for (let c = Math.max(0, Math.floor(c0)), e = Math.min(N - 1, Math.ceil(c1)); c <= e; c++) { const d = lerp(d0, d1, clamp((c - c0) / Math.max(1e-3, c1 - c0), 0, 1)); if (d < z[c]) { z[c] = d; id[c] = tone; } }
       }
     };
-    for (const sl of painter.slots) if (sl.runs && sl.page.visible) for (const [li, f, t] of sl.runs) put(sl.segs, f, t, li === 0 ? 1 : 2);
+    for (const sl of painter.slots) if (sl.s && sl.runs) for (const [li, f, t] of sl.runs) put(sl.segs, f, t, li === 0 ? 1 : 2);
     for (const [part, f, t] of painter.runs || []) if (part[6] !== 1) put(painter.bag, f, t, part[0] === 'nucleus' ? 4 : 3);
     // land that stands above the page, by marching
-    for (let c = 0; c < N; c++) { const s = ((c / N) * 2 - 1) * T; for (let y = 2; y < Math.min(60, z[c]); y += 2.2) if (G.land.ground(clamp(P[0] + s * y, -148, 148), P[1] + y, P[3]) > P[2]) { z[c] = y; id[c] = 5; break; } }
-    for (const b of G.bolts) if (Math.abs(b.h - P[2]) < 0.8 && b.y > P[1] + 0.8) { const y = b.y - P[1], c = ((b.x - P[0]) / y / T * 0.5 + 0.5) * N, r = Math.max(0.7, (b.r / y / T) * 0.5 * N); for (let i = Math.max(0, Math.floor(c - r)); i <= Math.min(N - 1, c + r); i++) if (y < z[i]) { z[i] = y; id[i] = 6; } }
+    for (let c = 0; c < N; c++) { const s = ((c / N) * 2 - 1) * T; for (let y = 2; y < Math.min(60, z[c]); y += 2.2) if (G.land.ground(P[0] + F[0] * y + R[0] * s * y, P[1] + F[1] * y + R[1] * s * y, P[3]) > P[2]) { z[c] = y; id[c] = 5; break; } }
+    for (const b of G.bolts) { const bx = b.x - P[0], by = b.y - P[1], y = bx * F[0] + by * F[1]; if (Math.abs(b.h - P[2]) > 0.8 || y < 0.8) continue; const c = ((bx * R[0] + by * R[1]) / y / T * 0.5 + 0.5) * N, r = Math.max(0.7, (b.r / y / T) * 0.5 * N); for (let i = Math.max(0, Math.floor(c - r)); i <= Math.min(N - 1, c + r); i++) if (y < z[i]) { z[i] = y; id[i] = 6; } }
     const hh = this.port ? 30 : 34, y0 = this.H * lerp(0.5, this.port ? 0.40 : 0.36, 1 - smooth(0, 0.10, clamp(G.vd - 2, 0, 1))), cw = W / N, COL = [0, [120, 140, 84], [120, 88, 62], [96, 40, 104], [226, 110, 30], [120, 114, 100], [200, 26, 74]];
     g.globalAlpha = a; g.fillStyle = '#f3f1e6'; g.fillRect(0, y0 - hh, W, hh * 2);
     for (let c = 0; c < N; c++) if (id[c]) { const f = Math.exp(-z[c] / 34); g.fillStyle = css(mixc([243, 241, 230], COL[id[c]], Math.min(1, f * 1.25))); g.fillRect(c * cw, y0 - hh, cw + 0.6, hh * 2); }
@@ -206,10 +207,29 @@ export class Overlay {
     if (!ui.gates) return;
     const page = tau < 0.03, h = page ? G.P.p[2] : 0;
     for (const f of ui.gates) {
-      if (f.dead || f.gone || f.t < 0.4) continue;
+      if (f.dead || f.gone || f.leaving || f.t < 0.4) continue;
       const s = painter.project(f.p[0], f.p[1], h || f.p[2], page), t = painter.project(f.p[0], f.p[1], h || f.p[2] + f.R, page); if (!s || !t) continue;
       const r = page ? 40 : Math.abs(s[1] - t[1]), z = clamp(r * 0.36, 13, 26);
-      if (r > 24) this.text(f.tool.name, s[0], s[1] + r * 1.1 + z, z, css(this.fg, smooth(24, 34, r) * smooth(-3, 6, f.r[1])), { align: 'center', italic: true });
+      const half = f.tool.name.length * z * 0.24 + 10; if (r > 24) this.text(f.tool.name, clamp(s[0], half, this.rail.x - 16 - half), s[1] + r * 1.1 + z, z, css(this.fg, smooth(24, 34, r) * f.grow), { align: 'center', italic: true });
+    }
+  }
+
+  // what is off the picture, and which way it is: an arrowhead at the edge, larger the nearer
+  edges(G, painter, u, tau, e) {
+    if (u < 0.6 || G.point > 0 || (e > 0.5 && tau < 0.1)) return;
+    const g = this.g, page = tau < 0.03, P = G.P.p, S = this.safe, l = S.l + 15, r = this.W - S.r - 15, t = S.t + 15, b = this.H - S.b - 15, list = [];
+    for (const f of G.foes) {
+      if (!f.present || f.dead || f.t < 0 || f.leaving || (f.type === 'bead' && !(f.R > 1.2)) || f.type === 'heart') continue;
+      const s = painter.project(f.p[0], f.p[1], page ? P[2] : f.p[2], page); if (s && s[0] > l - 10 && s[0] < r + 10 && s[1] > t - 10 && s[1] < b + 10) continue;
+      const x = f.p[0] - P[0], y = f.p[1] - P[1]; list.push([Math.hypot(x, y), Math.atan2(x * G.R[0] + y * G.R[1], x * G.F[0] + y * G.F[1]), f]);
+    }
+    list.sort((p, q) => p[0] - q[0]);
+    const c = painter.project(P[0], P[1], P[2], page) || [this.W / 2, this.H / 2], cx = clamp(c[0], l + 20, r - 20), cy = clamp(c[1], t + 20, b - 20), taken = [];
+    for (const [d, th, f] of list) {
+      if (taken.length > 9) break; if (taken.some((q) => Math.abs(Math.atan2(Math.sin(q - th), Math.cos(q - th))) < 0.09)) continue; taken.push(th);
+      const dx = Math.sin(th), dy = -Math.cos(th), k = Math.min(dx > 0 ? (r - cx) / dx : dx < 0 ? (l - cx) / dx : 1e9, dy > 0 ? (b - cy) / dy : dy < 0 ? (t - cy) / dy : 1e9), x = cx + dx * k, y = cy + dy * k, z = lerp(5.5, 11, smooth(42, 10, d)), hot = f.warn > 0 || f.charge > 0.2 || f.type === 'gate';
+      if (this.k > 0.02) { g.shadowColor = `rgba(20,14,24,${0.8 * this.k})`; g.shadowBlur = 5 * this.dpr; }
+      g.fillStyle = css(hot || d < 13 ? this.red : this.fg, lerp(0.45, 0.95, smooth(46, 14, d)) * f.grow); g.beginPath(); g.moveTo(x + dx * z, y + dy * z); g.lineTo(x - dx * z * 0.6 - dy * z * 0.72, y - dy * z * 0.6 + dx * z * 0.72); g.lineTo(x - dx * z * 0.6 + dy * z * 0.72, y - dy * z * 0.6 - dx * z * 0.72); g.fill(); g.shadowBlur = 0;
     }
   }
 
@@ -223,7 +243,7 @@ export class Overlay {
       if (w) { g.lineWidth = 1.2; g.beginPath(); g.moveTo(x - 5, y - 5); g.lineTo(x + 5, y + 5); g.moveTo(x + 5, y - 5); g.lineTo(x - 5, y + 5); g.stroke(); }
     }
     const m = ui.mouse;
-    if (m && m.seen && !ui.touch && G.P.alive && G.a[1] > 0.2) {
+    if (m && ui.aiming && !ui.touch && G.P.alive && G.a[1] > 0.2) {
       g.strokeStyle = css(this.fg, 0.9); g.lineWidth = 1.2; if (this.k > 0.02) { g.shadowColor = 'rgba(20,14,24,.8)'; g.shadowBlur = 4 * this.dpr; }
       g.beginPath(); g.arc(m.x, m.y, 9, 0, TAU); g.moveTo(m.x - 14, m.y); g.lineTo(m.x - 5, m.y); g.moveTo(m.x + 5, m.y); g.lineTo(m.x + 14, m.y); g.moveTo(m.x, m.y - 14); g.lineTo(m.x, m.y - 5); g.moveTo(m.x, m.y + 5); g.lineTo(m.x, m.y + 14); g.stroke(); g.shadowBlur = 0;
     }

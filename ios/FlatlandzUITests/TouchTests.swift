@@ -3,7 +3,7 @@ import XCTest
 /// Real fingers on a simulated iPhone. The page was written with emulated touches; this asks whether UIKit, the web view and the edges of
 /// the screen let the same strokes through.
 final class TouchTests: XCTestCase {
-    private struct State: Decodable { var s: String; var p: [Double]; var vd, tide, pull, dash, real, eye: Double; var touch: Bool; var sound: String; var log: Int }
+    private struct State: Decodable { var s: String; var p, r: [Double]; var vd, tide, pull, dash, real, eye: Double; var touch: Bool; var sound: String; var log: Int }
     private let app = XCUIApplication()
 
     private func now() -> State? { try? JSONDecoder().decode(State.self, from: Data(app.staticTexts["state"].firstMatch.label.utf8)) }
@@ -30,11 +30,11 @@ final class TouchTests: XCTestCase {
         until(20, "the flight is moving") { $0.real > 1.5 }
         picture("flying")
 
-        // the left thumb: the craft goes where the finger goes
+        // the left thumb is a stick: held to the right, it flies the craft to the right of the picture
         let a = now()!
-        at(0.25, 0.75).press(forDuration: 0.05, thenDragTo: at(0.45, 0.75), withVelocity: .default, thenHoldForDuration: 0.3)
-        let b = until(3, "a drag to the right moves the craft right") { $0.p[0] > a.p[0] + 1 }
-        print("DRAG right", a.p, "->", b?.p ?? [])
+        at(0.25, 0.75).press(forDuration: 0.05, thenDragTo: at(0.45, 0.75), withVelocity: .default, thenHoldForDuration: 0.6)
+        let b = until(3, "a thumb held to the right moves the craft right") { ($0.p[0] - a.p[0]) * a.r[0] + ($0.p[1] - a.p[1]) * a.r[1] > 1.5 }
+        print("STICK right", a.p, a.r, "->", b?.p ?? [])
         XCTAssertTrue(now()?.touch == true, "the page does not know it is being touched")
 
         // the right thumb: a flick is one dimension

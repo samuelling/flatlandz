@@ -6,6 +6,7 @@ export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); r
 export const smoother = (t) => { t = clamp(t, 0, 1); return t * t * t * (t * (6 * t - 15) + 10); };
 export const easeOut = (t) => { t = 1 - clamp(t, 0, 1); return 1 - t * t * t; };
 export const damp = (k, dt) => 1 - Math.exp(-k * dt);
+export const wrap = (a) => { a = (a + Math.PI) % TAU; return a < 0 ? a + Math.PI : a - Math.PI; };        // an angle between -pi and pi
 
 export function rng(seed) {
   let a = seed >>> 0;

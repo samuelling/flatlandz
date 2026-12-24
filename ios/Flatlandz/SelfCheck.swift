@@ -55,7 +55,7 @@ struct StateLabel: View {
     @State private var text = "{}"
     private let beat = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
     private let ask = """
-    window.T ? JSON.stringify({ s: T.state, p: T.G.P.p, vd: T.G.vd, tide: T.G.tide, pull: T.G.pull, dash: T.G.P.dash, real: T.G.real, eye: T.G.eyeTarget, touch: T.input.touch, sound: T.sound.ctx ? T.sound.ctx.state : '', log: window.__log.length }) : '{}'
+    window.T ? JSON.stringify({ s: T.state, p: T.G.P.p, r: T.G.R, vd: T.G.vd, tide: T.G.tide, pull: T.G.pull, dash: T.G.P.dash, real: T.G.real, eye: T.G.eyeTarget, touch: T.input.touch, sound: T.sound.ctx ? T.sound.ctx.state : '', log: window.__log.length }) : '{}'
     """
     var body: some View {
         Text(text).font(.system(size: 3)).foregroundStyle(.gray.opacity(0.02)).lineLimit(1)
