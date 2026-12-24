@@ -157,7 +157,7 @@ function loop(t) {
   const dtr = last ? clamp((t - last) / 1000, 0.001, 1 / 24) : 1 / 60; last = t; awake(state === 'play');
   if (state === 'pause') return;
   if (state === 'play') pace += (dtr - pace) * 0.02;
-  tick(dtr); draw(dtr); sound.update(G, dtr);
+  tick(dtr); draw(dtr); sound.dark = !!(D && D.hearts); sound.update(G, dtr);
 }
 
 // ================================================================ go
@@ -172,7 +172,7 @@ try {
   body.classList.remove('loading');
   window.T = { painter, ov, ui, input, sound, begin, launch, finish, pause, toTitle, tick, draw, advance, get G() { return G; }, get D() { return D; }, get fx() { return fx; }, get state() { return state; }, set(s) { state = s; }, ready: true };
   if (!Q.has('still')) requestAnimationFrame(loop);
-  ready();
+  ready(); sound.load();
 } catch (e) {
   console.error(e);
   $('cap').textContent = 'This needs WebGL 2, and this browser did not provide it.';
