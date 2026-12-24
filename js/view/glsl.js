@@ -310,7 +310,7 @@ void main() {
   float keep = uSpecies > 1.5 && uSpecies < 2.5 ? 1.0 : 1.0 - 0.97 * se.x;
   float c = cos(iA.z), s = sin(iA.z), b = season(iB.xyz, w);
 #ifndef PAGE
-  keep *= part(vec3(iA.x, b, -iA.y), iA.w, 2.8, 6.2);
+  keep *= part(vec3(iA.x, b, -iA.y), iA.w, 4.4, 7.6);
 #endif
   vec3 q = (position * uPack * keep + vec3(0.0, 0.0, uLift)) * iA.w, n = aN.xyz;
   vW = press(g2t(vec3(c * q.x - s * q.y + iA.x, s * q.x + c * q.y + iA.y, q.z + b)));

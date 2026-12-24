@@ -168,7 +168,7 @@ try {
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(frameFig);
   if (matchMedia('(pointer: coarse)').matches) input.setTouch(true);
   // meet every shader once now, so no fold ever stutters on its first appearance
-  if (!Q.has('still')) for (const v of [2.5, 2, 4, 3]) { G.jump(v); draw(1 / 60); } G.jump(3);
+  if (!Q.has('still')) { painter.warm = true; for (const v of [2.5, 2, 4, 3]) { G.jump(v); draw(1 / 60); } painter.warm = false; painter.stale = true; } G.jump(3);
   body.classList.remove('loading');
   window.T = { painter, ov, ui, input, sound, begin, launch, finish, pause, toTitle, tick, draw, advance, get G() { return G; }, get D() { return D; }, get fx() { return fx; }, get state() { return state; }, set(s) { state = s; }, ready: true };
   if (!Q.has('still')) requestAnimationFrame(loop);

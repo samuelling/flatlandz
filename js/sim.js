@@ -183,9 +183,9 @@ export class Sim {
         sx += (w * dx) / d; sy += (w * dy) / d; sw += w;
       }
       const sp = Math.hypot(v[0], v[1]);
-      if (sw > 0) { ang = Math.atan2(sx, sy); sure = smooth(0.22, 0.7, Math.hypot(sx, sy) / sw); if (eye > 0.5) sure = 1; }
+      if (sw > 0) { ang = Math.atan2(sx, sy); sure = smooth(0.3, 0.8, Math.hypot(sx, sy) / sw); if (eye > 0.5) sure = 1; }
       else if (sp > 4) { ang = Math.atan2(v[0], v[1]); sure = Math.abs(wrap(ang - this.psi)) < 2.3 ? 0.55 : 0; }
-      if (ang !== null) { const e = wrap(ang - this.psi), dead = lerp(offer ? 0.05 : 0.38, 0.04, eye), top = lerp(0.95, 2.3, eye); want = clamp(Math.sign(e) * Math.max(0, Math.abs(e) - dead) * lerp(1.1, 2.6, eye) * sure, -top, top); }
+      if (ang !== null) { const e = wrap(ang - this.psi), dead = lerp(offer ? 0.05 : 0.6, 0.04, eye), top = lerp(0.8, 2.3, eye); want = clamp(Math.sign(e) * Math.max(0, Math.abs(e) - dead) * lerp(0.9, 2.6, eye) * sure, -top, top); }
     }
     this.yawV += (want * free - this.yawV) * damp(lerp(2.4, 5, eye), dt);
     if (Math.abs(this.yawV) < 1e-4) return;

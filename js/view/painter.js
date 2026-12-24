@@ -326,7 +326,7 @@ export class Painter {
         }
       }
     }
-    for (const kind in this.sets) for (const set in this.sets[kind]) for (const g of this.sets[kind][set]) { const k = n[kind + set]; g.instanceCount = k; for (const a of ['iA', 'iB']) { const t = g.attributes[a]; t.clearUpdateRanges(); if (k) { t.addUpdateRange(0, k * 4); t.needsUpdate = true; } } }
+    for (const kind in this.sets) for (const set in this.sets[kind]) for (const g of this.sets[kind][set]) { const k = this.warm ? Math.max(1, n[kind + set]) : n[kind + set]; g.instanceCount = k; for (const a of ['iA', 'iB']) { const t = g.attributes[a]; t.clearUpdateRanges(); if (k) { t.addUpdateRange(0, k * 4); t.needsUpdate = true; } } }
   }
   // is any of a strip's ground in the picture? (its eight corners all outside one side of the frame: no)
   stripSeen(s, M) {
@@ -389,6 +389,8 @@ export class Painter {
     const q = [0, 0, 0, 1];
     for (const b of G.bolts) { const s = b.r * (1.05 + 0.18 * Math.sin(b.t * 17)); this.body.bolt.add(b.x, b.y, b.h, s, s, s, q, 0, b.t, 2, 1); }
     for (const s of G.shots) { const l = Math.hypot(s.vx, s.vy, s.vh), dx = s.vx / l, dy = s.vy / l, dh = s.vh / l, w = 1 + dy, n = Math.hypot(dh, 0, -dx, w) || 1, k = (0.5 + 0.28 * Math.min(3, s.dmg)) * (1 - 0.6 * this.e); this.body.shot.add(s.x, s.y, s.h, (0.10 * k + 0.035) * (1 - 0.4 * this.e), 1.9 - 0.8 * this.e, (0.10 * k + 0.035) * (1 - 0.4 * this.e), [dh / n, 0, -dx / n, w / n], 0, 0, 0, 1); }
+    // while loading, one speck of everything there is, so that nothing is met for the first time in flight
+    if (this.warm) for (const k in this.body) for (const ghost of [false, true]) this.body[k].add(p[0], p[1], p[2], 0.002, 0.002, 0.002, q, 0, 0, 1, 0.5, ghost);
     for (const k in this.body) this.body[k].commit();
   }
 
