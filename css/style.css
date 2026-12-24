@@ -1,0 +1,152 @@
+@font-face { font-family: ETBook; src: url(../assets/fonts/et-book-roman-old-style-figures.woff) format("woff"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: ETBook; src: url(../assets/fonts/et-book-display-italic-old-style-figures.woff) format("woff"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: ETBook; src: url(../assets/fonts/et-book-semi-bold-old-style-figures.woff) format("woff"); font-weight: 600; font-style: normal; font-display: swap; }
+
+:root {
+  --paper: #fffff8; --ink: #16140f; --grey: #8d897e; --faint: #c9c5b8; --red: #a8261d;
+  --shade: 0;
+  --serif: ETBook, "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px); --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--serif); overscroll-behavior: none; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:focus-visible { outline: 1.5px solid var(--red); outline-offset: 4px; }
+
+#stage, #gl, #ov { position: fixed; inset: 0; width: 100%; height: 100%; }
+#gl, #ov { display: block; pointer-events: none; }
+body.play:not(.touch) #stage { cursor: none; }
+
+/* ---------------------------------------------------------------- in flight */
+/* Words are always ink on paper. On the page the paper is the page; over the painting each
+   label becomes a slip pasted onto it. */
+#hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .9s; }
+body.play #hud { opacity: 1; }
+#ov { transition: opacity .5s; }
+body.over #hud, body.over #ov { opacity: 0; }
+.slip { background: rgba(255, 255, 248, calc(var(--shade) * .93)); box-shadow: 0 1px 10px rgba(30, 20, 30, calc(var(--shade) * .28)); }
+#where { position: absolute; left: calc(18px + var(--sl)); top: calc(14px + var(--st)); padding: 5px 12px 6px; font-size: 19px; }
+#where b { font-weight: 400; color: var(--red); margin-right: .35em; }
+#where span { font-style: italic; }
+#tally { position: absolute; right: calc(18px + var(--sr)); top: calc(14px + var(--st)); padding: 7px 12px 10px 16px; text-align: right; }
+#where, #tally, #buttons { opacity: var(--there, 1); }
+#score { font-size: 36px; line-height: 1; }
+#mult { margin-top: 5px; font-size: 16px; height: 18px; white-space: nowrap; }
+#mult span { margin-right: 9px; font-style: italic; }
+#mult i { font-style: normal; display: inline-block; width: 13px; text-align: center; opacity: .32; transition: opacity .3s; }
+#mult i.on { opacity: 1; color: var(--red); }
+#hull { margin-top: 8px; display: flex; gap: 5px; justify-content: flex-end; }
+#hull i { width: 11px; height: 11px; border-radius: 50%; border: 1.3px solid var(--red); }
+#hull i.on { background: var(--red); }
+
+#words { position: absolute; left: calc(18px + var(--sl)); top: 24vh; width: min(25vw, 350px); }
+#card { position: relative; height: 0; opacity: 0; transition: opacity .8s; }
+#card.on { opacity: 1; }
+#card div { position: absolute; left: 0; bottom: 14px; padding: 6px 18px 12px 12px; white-space: nowrap; }
+#card b { display: block; font-weight: 400; font-size: 20px; color: var(--red); }
+#card span { display: block; font-style: italic; font-size: clamp(44px, 6vw, 88px); line-height: .98; margin-left: -3px; }
+#say, #hint { margin: 0; padding: 8px 14px 10px 12px; opacity: 0; transition: opacity .45s; width: fit-content; }
+#say { font-size: clamp(18px, 1.75vw, 23px); line-height: 1.32; }
+#hint { margin-top: 6px; font-size: clamp(16px, 1.45vw, 19px); line-height: 1.34; font-style: italic; color: var(--red); }
+#say.on, #hint.on { opacity: 1; }
+
+#buttons { position: absolute; left: calc(18px + var(--sl)); bottom: calc(16px + var(--sb)); display: flex; gap: 6px; padding: 4px 7px; pointer-events: auto; }
+#buttons button { width: 34px; height: 34px; opacity: .72; display: grid; place-items: center; }
+#buttons button:hover { opacity: 1; }
+#buttons svg { width: 24px; height: 24px; fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; }
+.thumb { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .25s; }
+.thumb.on { opacity: .8; }
+.thumb::before { content: ""; position: absolute; left: -37px; top: -37px; width: 74px; height: 74px; border-radius: 50%; border: 1.4px solid var(--red); background: rgba(255, 255, 248, .14); }
+.thumb[data-axis="d"]::after, .thumb[data-axis="w"]::after { content: ""; position: absolute; left: -.7px; top: -66px; height: 132px; border-left: 1.4px solid var(--red); }
+.thumb[data-axis="w"]::after { transform: rotate(90deg); }
+#probe { position: fixed; visibility: hidden; pointer-events: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+
+/* ---------------------------------------------------------------- title page */
+#front { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(300px, 33vw) 1fr; column-gap: 5vw; padding: calc(6.5vh + var(--st)) 4vw 4vh 5vw; opacity: 0; transition: opacity .7s; pointer-events: none; }
+body.title #front { opacity: 1; pointer-events: auto; }
+body.going #front { opacity: 0; pointer-events: none; }
+h1 { font-weight: 400; font-style: italic; font-size: clamp(56px, 7.4vw, 124px); line-height: .92; margin: 0 0 0 -.05em; letter-spacing: -.012em; }
+.sub { font-size: clamp(19px, 1.8vw, 27px); line-height: 1.24; margin: 16px 0 0; }
+.body { font-size: clamp(16px, 1.3vw, 20px); line-height: 1.5; margin: 22px 0 0; max-width: 34em; color: #35322a; }
+.go { margin: 26px 0 0; font-size: clamp(23px, 2.1vw, 31px); }
+.go button { border-bottom: 1.6px solid var(--red); color: var(--red); padding: 2px 1px 3px; margin-right: 26px; transition: color .2s, border-color .2s; }
+.go button + button { color: var(--ink); border-color: var(--faint); font-size: .74em; }
+.go button:hover { color: var(--ink); border-color: var(--ink); }
+.more { margin: 16px 0 0; font-size: 17px; color: #4c493f; }
+.more p { margin: 6px 0; }
+.more .lbl { font-style: italic; margin-right: 8px; }
+.more button { border-bottom: 1px solid var(--faint); margin-right: 12px; padding: 1px 1px; }
+.more button:hover { color: var(--red); border-color: var(--red); }
+.keys { border-collapse: collapse; margin: 26px 0 0; font-size: 16px; line-height: 1.5; color: #35322a; }
+.keys td { padding: 1px 20px 1px 0; vertical-align: top; }
+.keys td:first-child { font-style: italic; white-space: nowrap; }
+.t { display: none; } .touch .t { display: table-row; } .touch .k { display: none; }
+#front figure { margin: 0; display: flex; flex-direction: column; min-height: 0; }
+#fig { flex: 1; min-height: 120px; }
+figcaption { font-size: clamp(15px, 1.2vw, 18px); line-height: 1.4; padding-top: 11px; min-height: 4.1em; max-width: 44em; }
+figcaption b { font-weight: 400; font-style: italic; }
+#fig { cursor: pointer; }
+body.loading .go button { opacity: .35; pointer-events: none; }
+
+/* ---------------------------------------------------------------- sheets */
+#end, #pause { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; overflow: auto; touch-action: pan-y; animation: up .8s both; }
+#pause { background: rgba(255, 255, 248, .5); animation-duration: .2s; }
+@keyframes up { from { opacity: 0; } }
+.sheet { background: var(--paper); color: var(--ink); width: min(1040px, 94vw); padding: 32px 40px 30px; margin: auto; }
+.sheet.small { width: min(480px, 92vw); }
+h2 { font-weight: 400; font-style: italic; font-size: clamp(32px, 4vw, 54px); line-height: 1; margin: 0; }
+#endP { font-size: clamp(17px, 1.6vw, 21px); line-height: 1.42; margin: 14px 0 6px; max-width: 40em; }
+#chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.note { font-size: 15px; line-height: 1.42; color: #5d594e; max-width: 46em; margin: 8px 0 0; }
+
+#veil { position: fixed; inset: 0; background: var(--paper); opacity: 0; pointer-events: none; transition: opacity .45s; }
+#veil.on { opacity: 1; }
+
+/* ---------------------------------------------------------------- upright screens: the picture in the middle, Begin under your thumb */
+@media (orientation: portrait), (max-width: 700px) {
+  #front { display: flex; flex-direction: column; padding: calc(16px + var(--st)) calc(20px + var(--sr)) calc(18px + var(--sb)) calc(20px + var(--sl)); }
+  #front .text { display: contents; }
+  h1 { order: 1; font-size: clamp(56px, 18vw, 120px); margin-left: -.04em; }
+  .sub { order: 2; font-size: clamp(16px, 4.35vw, 26px); margin-top: 6px; }
+  #front figure { order: 3; flex: 1; margin: 12px calc(-20px - var(--sr)) 0 calc(-20px - var(--sl)); }
+  figcaption { padding: 7px 20px 0; min-height: 3.5em; font-size: 15px; line-height: 1.32; }
+  .body { display: none; }
+  #front .keys { order: 4; margin: 4px 0 0; font-size: 15px; line-height: 1.3; }
+  #front .go { order: 6; margin: 12px 0 0; font-size: 30px; }
+  #front .go button { display: block; width: 100%; padding: 11px 0 13px; margin: 0; text-align: center; background: var(--red); color: var(--paper); border: 0; font-style: italic; }
+  .more { order: 5; margin: 8px 0 0; font-size: 16px; }
+  .more p { margin: 4px 0; } .more button { min-width: 30px; padding: 5px 3px; margin-right: 8px; text-align: center; }
+  #where { left: calc(8px + var(--sl)); top: calc(8px + var(--st)); font-size: 17px; padding: 3px 9px 4px; }
+  #tally { right: calc(8px + var(--sr)); top: calc(8px + var(--st)); padding: 5px 9px 8px 12px; }
+  #score { font-size: 28px; } #mult { font-size: 14px; margin-top: 3px; } #hull { margin-top: 6px; } #hull i { width: 9px; height: 9px; }
+  #words { left: calc(8px + var(--sl)); right: 124px; width: auto; top: calc(48px + var(--st)); }
+  .boss #words { top: calc(96px + var(--st)); }
+  #card div { bottom: auto; top: 0; padding: 3px 14px 9px 9px; } #card span { font-size: clamp(38px, 12vw, 72px); } #card b { font-size: 17px; }
+  #say { font-size: 17px; line-height: 1.27; padding: 6px 10px 8px 9px; } #hint { font-size: 16px; line-height: 1.27; padding: 5px 10px 7px 9px; margin-top: 5px; }
+  #card.on ~ #say, #card.on ~ #hint { opacity: 0; }
+  #buttons { left: auto; right: calc(8px + var(--sr)); bottom: auto; top: calc(94px + var(--st)); padding: 0 3px; gap: 2px; }
+  #buttons button { width: 44px; height: 44px; }
+  .sheet { padding: 24px 20px; }
+  .sheet .go button { padding: 6px 2px 7px; }
+}
+@media (orientation: portrait) {
+  .known #front .keys { display: none; }
+  #home_ { font-size: 14px; }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  #front .keys { display: none; }
+  h1 { font-size: 54px; } figcaption { min-height: 2.5em; } #front .go { font-size: 26px; margin-top: 8px; } .more { margin-top: 4px; font-size: 15px; } .more button { min-width: 26px; margin-right: 5px; }
+}
+/* phones on their side */
+@media (orientation: landscape) and (max-height: 480px) {
+  #front { padding: calc(14px + var(--st)) calc(18px + var(--sr)) 10px calc(24px + var(--sl)); grid-template-columns: 42vw 1fr; column-gap: 3vw; overflow: auto; touch-action: pan-y; }
+  h1 { font-size: 52px; } .sub { font-size: 16px; margin-top: 6px; } .body { font-size: 14px; line-height: 1.35; margin-top: 8px; } .go { font-size: 22px; margin-top: 10px; } .more { font-size: 14px; margin-top: 6px; } #front .keys { font-size: 13px; margin-top: 8px; line-height: 1.3; }
+  figcaption { font-size: 13px; padding-top: 5px; min-height: 3.2em; }
+  #words { top: 74px; width: 28vw; left: calc(10px + var(--sl)); } #say { font-size: 15px; } #hint { font-size: 14px; } #card div { bottom: auto; top: 0; } #card span { font-size: 40px; } #card b { font-size: 16px; } #card.on ~ #say, #card.on ~ #hint { opacity: 0; }
+  #where { top: calc(8px + var(--st)); left: calc(10px + var(--sl)); font-size: 16px; padding: 3px 9px 4px; } #tally { top: calc(6px + var(--st)); right: calc(10px + var(--sr)); padding: 4px 9px 7px 12px; } #score { font-size: 25px; } #mult { font-size: 13px; margin-top: 2px; } #hull { margin-top: 4px; } #hull i { width: 8px; height: 8px; }
+  #buttons { bottom: auto; top: calc(38px + var(--st)); left: calc(10px + var(--sl)); padding: 0 4px; } #buttons button { width: 40px; height: 38px; }
+  .sheet { padding: 16px 24px; }
+}
+@media (prefers-reduced-motion: reduce) { #hud, #front, #veil, #card, #say, #hint { transition-duration: .01s; } }
