@@ -1,8 +1,8 @@
 // Lets the game start with no signal. The network always wins when there is one, so a new
 // version is never hidden behind an old copy.
-const CACHE = 'flatlandz-1';
+const CACHE = 'flatlandz-2';
 const FILES = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest', 'vendor/three.min.js',
-  'js/main.js', 'js/core.js', 'js/land.js', 'js/sim.js', 'js/script.js', 'js/slice.js', 'js/input.js', 'js/ui.js', 'js/audio.js',
+  'js/main.js', 'js/core.js', 'js/land.js', 'js/sim.js', 'js/script.js', 'js/slice.js', 'js/input.js', 'js/ui.js', 'js/audio.js', 'js/app.js',
   'js/view/assets.js', 'js/view/fx.js', 'js/view/glsl.js', 'js/view/painter.js', 'js/view/overlay.js',
   'assets/models.json', 'assets/models.bin', 'assets/brush.webp', 'assets/icon.svg', 'assets/icon-180.png',
   'assets/fonts/et-book-roman-old-style-figures.woff', 'assets/fonts/et-book-display-italic-old-style-figures.woff', 'assets/fonts/et-book-semi-bold-old-style-figures.woff'];

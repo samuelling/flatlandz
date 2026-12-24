@@ -1,0 +1,55 @@
+name: iPhone app
+
+# Builds the app, flies it through its plates and dimensions on a simulated iPhone with a picture of each step (ios/tools), and then plays it
+# with real touches (ios/FlatlandzUITests). Nothing here is signed or sent anywhere. Uploads to TestFlight go through
+# "TestFlight (another repo)" in samuelling/screech, with repo flatlandz, project ios/Flatlandz.xcodeproj and scheme Flatlandz.
+on:
+  push:
+    branches: [ios]
+  workflow_dispatch:
+
+concurrency: { group: "ios-${{ github.ref }}", cancel-in-progress: true }
+
+env:
+  APP: /tmp/dd/Build/Products/Debug-iphonesimulator/Flatlandz.app
+
+jobs:
+  fly:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1); sudo xcode-select -s "$X"; xcodebuild -version
+      - name: Build
+        run: |
+          xcodebuild build-for-testing -project ios/Flatlandz.xcodeproj -scheme Flatlandz -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath /tmp/dd DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=- > build.log 2>&1 || true
+          grep -E "error:|\.swift:[0-9]+:[0-9]+: (error|warning)|BUILD" build.log | sort -u | head -40
+          grep -q "TEST BUILD SUCCEEDED" build.log; du -sh $APP; find $APP/Web -type f | sed "s|$APP/||" | sort
+          node ios/tools/tour.mjs > /tmp/tour.json
+      - name: Fly it
+        timeout-minutes: 30
+        run: python3 ios/tools/walk.py $APP /tmp/tour.json out/iphone 'iPhone 18 Pro' 'iPhone 17 Pro' 'iPhone 16 Pro'
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: iphone, path: out/iphone, if-no-files-found: ignore }
+      - name: Touch it
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        run: |
+          xcodebuild test-without-building -project ios/Flatlandz.xcodeproj -scheme Flatlandz -destination "platform=iOS Simulator,id=$(cat out/iphone/device)" \
+            -derivedDataPath /tmp/dd -resultBundlePath /tmp/touch.xcresult > touch.log 2>&1 || true
+          grep -E "DRAG|FLICK|END|error:|Test Case|TEST" touch.log | cut -c1-600 | head -40
+          mkdir -p out/touch; xcrun xcresulttool export attachments --path /tmp/touch.xcresult --output-path out/touch > /dev/null 2>&1 || true; cp touch.log out/touch/ || true
+          grep -q "TEST EXECUTE SUCCEEDED" touch.log
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: touch, path: out/touch, if-no-files-found: ignore }
+      - name: Is it fit for a real iPhone? (unsigned)
+        if: ${{ !cancelled() }}
+        run: |
+          xcodebuild -project ios/Flatlandz.xcodeproj -scheme Flatlandz -configuration Release -destination 'generic/platform=iOS' -derivedDataPath /tmp/dr CODE_SIGNING_ALLOWED=NO build > release.log 2>&1 || true
+          grep -E "\.swift:[0-9]+:[0-9]+: (error|warning)|BUILD|error:" release.log | sort -u | head -20; grep -q "BUILD SUCCEEDED" release.log
+          A=/tmp/dr/Build/Products/Release-iphoneos/Flatlandz.app; du -sh $A; ls $A; plutil -p $A/Info.plist

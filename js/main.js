@@ -9,13 +9,15 @@ import { Fx } from './view/fx.js';
 import { Input } from './input.js';
 import { UI, chart } from './ui.js';
 import { Sound } from './audio.js';
+import { APP, INFO, ready, keep, awake, feel, ratchet } from './app.js';
 
 const $ = (id) => document.getElementById(id), body = document.body, Q = new URLSearchParams(location.search);
-const store = { get() { try { return JSON.parse(localStorage.getItem('flatlandz')) || {}; } catch { return {}; } }, set(o) { try { localStorage.setItem('flatlandz', JSON.stringify({ ...this.get(), ...o })); } catch { /* private window */ } } };
+// (the app keeps a second copy, for the day iOS clears the first)
+const store = { get() { try { return JSON.parse(localStorage.getItem('flatlandz')) || INFO.saved || {}; } catch { return INFO.saved || {}; } }, set(o) { const all = { ...this.get(), ...o }; keep(all); try { localStorage.setItem('flatlandz', JSON.stringify(all)); } catch { /* private window */ } } };
 
 const input = new Input($('stage')), ui = new UI(input), sound = new Sound(), ov = new Overlay($('ov'));
 const phone = Q.has('phone') || Math.min(screen.width, screen.height) < 600;
-let painter, G, D, fx, state = 'title', last = 0, demo = 0, clip = 0, clipTo = 0, seen = store.get(), over = 0, plate0 = 0;
+let painter, G, D, fx, state = 'title', last = 0, demo = 0, clip = 0, clipTo = 0, seen = store.get(), over = 0, plate0 = 0, pace = 1 / 60;
 sound.on = seen.sound !== false;
 
 // ================================================================ sizes
@@ -106,9 +108,11 @@ function contents() {
   for (let i = 1; i <= Math.min(far, PLATES.length - 1); i++) { const b = document.createElement('button'); b.textContent = PLATES[i].no; b.title = PLATES[i].name; b.onclick = () => begin(i); box.append(b); }
 }
 function pause(on) {
-  if (on && state === 'play') { state = 'pause'; $('pause').hidden = false; body.classList.add('over'); sound.pause(true); label(); }
+  if (on && state === 'play') { state = 'pause'; $('pause').hidden = false; body.classList.add('over'); sound.pause(true); label(); rate(); }
   else if (!on && state === 'pause') { state = 'play'; $('pause').hidden = true; body.classList.remove('over'); sound.pause(false); last = 0; }
 }
+// builds under test say how fast they run, since that can only be learned on the phone itself
+function rate() { $('rate').hidden = !INFO.test; if (INFO.test) $('rate').textContent = `${Math.round(1 / pace)} frames a second, painted at ${(painter.rw * painter.rh / 1e6).toFixed(2)} megapixels. Version ${INFO.version}.`; }
 const label = () => { $('sound').textContent = sound.on ? 'Sound on' : 'Sound off'; };
 const flip = () => { sound.set(!sound.on); store.set({ sound: sound.on }); label(); };
 function eye() { if (state === 'play') G.eyeTarget = G.eyeTarget ? 0 : 1; }
@@ -120,15 +124,15 @@ input.on = { eye, sound: flip, pause: () => (state === 'pause' ? pause(false) : 
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); sound.pause(true); } else if (state === 'title') sound.pause(false); });
 $('gl').addEventListener('webglcontextlost', (e) => { e.preventDefault(); pause(true); }); $('gl').addEventListener('webglcontextrestored', () => location.reload());
 // on an iPhone the only way to the whole screen is the Home Screen
-if (/iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone) $('home_').hidden = false;
+if (!APP && /iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone) $('home_').hidden = false;
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // ================================================================ the loop
 function advance(dtr, inp) {
   const dt = G.step(inp, dtr); G.dtLast = dt;
   if (D && !(ui.held && D.won && G.point <= 0 && !G.motion)) D.step(dt);
-  for (const e of G.events) { fx.event(e, G); sound.event(e, G); if (e.type === 'pulse' || e.type === 'kill') buzz(e); }
-  G.events.length = 0; fx.step(dt, dtr, G);
+  for (const e of G.events) { fx.event(e, G); sound.event(e, G); feel(e, G); if (e.type === 'kill') buzz(e); }
+  G.events.length = 0; ratchet(G); fx.step(dt, dtr, G);
 }
 let buzzT = 0; function buzz(e) { if (input.touch && navigator.vibrate && e.big && performance.now() - buzzT > 200) { buzzT = performance.now(); navigator.vibrate(18); } }
 
@@ -150,8 +154,9 @@ function draw(dtr) { window_(); painter.render(G, fx, dtr); ov.draw(G, painter, 
 function loop(t) {
   requestAnimationFrame(loop);
   if (last && t - last < 10.5) return;             // a 120 Hz screen gets every other frame: same picture, half the battery
-  const dtr = last ? clamp((t - last) / 1000, 0.001, 1 / 24) : 1 / 60; last = t;
+  const dtr = last ? clamp((t - last) / 1000, 0.001, 1 / 24) : 1 / 60; last = t; awake(state === 'play');
   if (state === 'pause') return;
+  if (state === 'play') pace += (dtr - pace) * 0.02;
   tick(dtr); draw(dtr); sound.update(G, dtr);
 }
 
@@ -166,6 +171,7 @@ try {
   body.classList.remove('loading');
   window.T = { painter, ov, ui, input, sound, begin, launch, finish, pause, toTitle, tick, draw, advance, get G() { return G; }, get D() { return D; }, get fx() { return fx; }, get state() { return state; }, set(s) { state = s; }, ready: true };
   if (!Q.has('still')) requestAnimationFrame(loop);
+  ready();
 } catch (e) {
   console.error(e);
   $('cap').textContent = 'This needs WebGL 2, and this browser did not provide it.';
