@@ -1,10 +1,10 @@
 """
-Paint textures for Bulgeland (numpy + Pillow):
+The brush texture for Flatlandz (numpy + Pillow):
 
-    assets/brush.png  tileable brush-stroke field. R = stroke value, G = a second,
-                      coarser layer, B = fine bristle grain
-    assets/daubs.png  2x2 atlas of single brush daubs (alpha in every channel)
-    assets/paper.png  tileable paper tooth for the page views
+    assets/brush.webp   three tileable fields, one above another: strokes, a second
+                        coarser layer, and fine bristle grain. They are stored as
+                        brightness because WebP blurs fine detail in colour, and
+                        put back into red, green and blue when the game loads.
 """
 import os, math, random
 import numpy as np
@@ -68,45 +68,5 @@ def norm(a):
 
 
 rgb = np.stack([norm(r), norm(g), norm(b)], -1)
-Image.fromarray((rgb * 255).astype(np.uint8)).save(os.path.join(OUT, "brush.png"), optimize=True)
-
-# ---- daubs: four brush marks
-A = 256
-atlas = Image.new("L", (A * 2, A * 2), 0)
-for k in range(4):
-    im = Image.new("L", (A, A), 0)
-    d = ImageDraw.Draw(im)
-    n_br = 46
-    lean = rnd.uniform(-0.12, 0.12)
-    for i in range(n_br):
-        t = i / (n_br - 1) - 0.5
-        half = math.sqrt(max(0.0, 0.25 - t * t)) * 2
-        y0 = A * (0.5 + t * (0.50 + 0.1 * k / 3))
-        x_start = A * (0.5 - 0.40 * half * rnd.uniform(0.8, 1.05) + lean * t)
-        x_end = A * (0.5 + 0.40 * half * rnd.uniform(0.6, 1.12) + lean * t)
-        v = int(255 * rnd.uniform(0.72, 1.0))
-        wob = rnd.uniform(-3, 3)
-        d.line([(x_start, y0 + wob), ((x_start + x_end) / 2, y0 - wob * 0.5), (x_end, y0 + wob * 0.3)],
-               fill=v, width=rnd.randint(4, 8), joint="curve")
-    im = im.filter(ImageFilter.GaussianBlur(1.3))
-    a = np.asarray(im, dtype=np.float32) / 255.0
-    grain = np.asarray(Image.fromarray((np.random.RandomState(k).rand(A // 4, A).astype(np.float32) * 255)
-                                       .astype(np.uint8)).resize((A, A), Image.BICUBIC), dtype=np.float32) / 255.0
-    a = np.clip(a * (0.80 + 0.35 * grain), 0, 1)
-    atlas.paste(Image.fromarray((a * 255).astype(np.uint8)), ((k % 2) * A, (k // 2) * A))
-atlas.save(os.path.join(OUT, "daubs.png"), optimize=True)
-
-# ---- paper tooth
-P = 256
-rs = np.random.RandomState(9)
-fine = rs.rand(P, P).astype(np.float32)
-fib = np.asarray(Image.fromarray((rs.rand(P // 8, P).astype(np.float32) * 255).astype(np.uint8))
-                 .resize((P, P), Image.BICUBIC), dtype=np.float32) / 255.0
-paper = 0.5 + (fine - 0.5) * 0.5 + (fib - 0.5) * 0.5
-paper = np.asarray(Image.fromarray((np.clip(paper, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.6)),
-                   dtype=np.float32) / 255.0
-paper = (paper - paper.mean()) / (paper.std() + 1e-6)
-# very quiet: a warm off-white with about one percent of tooth
-rgbp = np.stack([np.clip(1.0 + paper * 0.006, 0, 1), np.clip(1.0 + paper * 0.006, 0, 1), np.clip(0.972 + paper * 0.007, 0, 1)], -1)
-Image.fromarray((rgbp * 255).astype(np.uint8)).save(os.path.join(OUT, "paper.png"), optimize=True)
-print("textures written")
+tall = np.concatenate([rgb[..., k] for k in range(3)], 0)
+Image.fromarray((tall * 255).astype(np.uint8)).convert("RGB").save(os.path.join(OUT, "brush.webp"), quality=80, method=6)

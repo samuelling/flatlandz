@@ -1,134 +1,54 @@
-# Bulgeland
+# Flatlandz
 
-A shooter that folds between one, two, three and four dimensions.
-Play it at **https://linglab.org/bulgeland/**
+A shooter in one, two, three and four dimensions. Play it at **https://linglab.org/flatlandz/**
 
-There is one world, and it is four-dimensional. Every body in it has a position
-`[x, y, h, w]`. A view of dimension *D* lets you move in the first *D* of those and
-holds the rest still, so each view is an exact cut through the one above it:
+One valley, and everything in it, cut down to a page, then to a line, then opened out past space. You turn the dimension yourself, and it is your best weapon: what is closed in one is open in the next.
 
-| View | You see | How it is made |
+It is made for an iPhone held upright, and works sideways and on a computer too. On an iPhone, *Share, then Add to Home Screen* gives it the whole screen and lets it start with no signal.
+
+| | iPhone | keyboard and mouse |
 |---|---|---|
-| 1D, Lineland | strokes on a number line | the 2D outlines, cut by the line through you |
-| 2D, Flatland | outlines on a page | the 3D meshes, cut live by the plane at your height |
-| 3D, Spaceland | a painted island | the Blender meshes, at the size their w-profile gives them |
-| 4D, Hyperland | the island, plus washes | the same, with every body's full extent along w shown as a tinted wash |
+| fly (you fire by yourself) | drag on the left | W A S D, mouse aims |
+| turn the dimension | flick up or down on the right; drag to hold in between; tap the ruler | 1 2 3 4, scroll, or Z X |
+| slide along the fourth axis | drag sideways on the right | Q E |
+| roll clear | tap | space |
+| see from inside | the eye button | V |
 
-Nothing in the page views is a sprite. The 2D figure is a real plane section of the
-same triangles the painted view renders, recomputed every frame, and the 1D figure
-is a line section of that. A ring really does arrive in Flatland as two discs, and a
-body that "comes from nowhere" in a low view has drifted in through a direction that
-view does not have. That is the bulge: a cross-section swelling as its solid crosses
-your slice.
+## The idea
 
-Collisions are worked out once, in 3D plus w. The lower views inherit them, because
-a point of a plane is inside a cross-section exactly when it is inside the solid
-that was cut.
+There is one world and it has four axes: across, ahead, up, and *w*, which runs from the valley's winter through its summer to its autumn. The view has a continuous dimension between 1 and 4, and every view is a cut through that one world.
 
-## Dimension is continuous
+- **Lineland** is the line straight ahead of you. To its left the page prints everywhere its contents have been, after E. J. Marey's train timetable.
+- **Flatland** is the level plane at your height, drawn as a map. Nothing on it is a sprite: each outline is a live cut through the same Blender mesh you see painted a dimension up. A ring is two discs. A cup is a closed wall.
+- **In between** you live in a slab. The page is a sheet of paper lying in the valley, and it sinks as the third axis opens, like a tide going out.
+- **Spaceland** is the valley, painted.
+- **Hyperland** fans the slice out along *w*, so winter is on your left and autumn on your right at once. Creatures beside you along *w* show as washes of colour until you slide to them.
 
-The view's dimension is a real number between 1 and 4, and the rules slide with it.
-Each axis has an authority between 0 and 1. Along a half-open axis you move and steer
-at half strength, and the slice you inhabit has a thickness: it is a slit in the plane
-between 1D and 2D, a slab of the world between 2D and 3D, and a reach along w between
-3D and 4D. Bodies outside the slice drift toward it in proportion as the axis is shut.
-So the game is playable at 2.5 dimensions, and the dimension can move in three ways:
+The world has a *tide*, the dimension it is resting at, which sometimes swells slowly back and forth or rides an edge such as two and a half. You can pull away from it, which costs tension. Folding slows time, and arriving somewhere clears the air around you.
 
-* **Fold.** One step up or down, taken over five to eight seconds while you keep flying.
-* **Edge.** A long ride at the half-way point between two neighbouring views.
-* **Tide.** A slow oscillation between two views, or one long tide through all four.
+Collisions are worked out once, in the full world, and every lower view inherits them.
 
-What each fold looks like:
+## Files
 
-* **1D to 2D.** Lineland is the Flatland figure seen through a slit of no width. The slit
-  opens, and each stroke on the line grows into the outline it always was.
-* **2D to 3D.** The page becomes a sheet of paper lying in the painted world at your
-  height, seen straight down through a very long lens. The lens shortens and the camera
-  swings down (a dolly zoom, so depth arrives without the craft changing size), bodies
-  and trees grow up through the paper, and the paper is eaten away in ragged patches
-  while its ink outlines linger on the bodies they were cut from.
-* **3D to 4D.** The lens widens, the scene sweeps once along w and back so the forest
-  swells and the light turns, and the washes of bodies beside you along w fade in.
+    index.html, css/        the title page, the paper slips, the sheets
+    js/core.js              small maths
+    js/land.js              the valley: three heights for every point, one per season
+    js/sim.js               the rules, with no graphics in them
+    js/script.js            what happens: eight plates, a finale, and appendices without end
+    js/slice.js             cuts meshes with a plane, live
+    js/view/painter.js      the renderer: page, slab, painting
+    js/view/glsl.js         its shaders
+    js/view/overlay.js      everything drawn with a pen: the dial, the line's history, the eye
+    js/audio.js             the score, all synthesised: one tune, heard with as many voices as there are dimensions
+    js/input.js, ui.js, main.js
+    sw.js, manifest.webmanifest   home-screen install and offline start
+    tools/models.py         builds every model in Blender (pip install bpy; python3 tools/models.py)
+    tools/build_textures.py builds the brush texture
 
-## From the inside
+No build step: it is a static site of ES modules. Serve the folder and open it (`python3 -m http.server`).
 
-The view can also drop into the craft (V, or the eye button; the world does it by itself
-now and then). What you get is what an inhabitant of that dimension would get:
-
-* **3D and 4D.** A painted first-person picture.
-* **2D.** One line. Each column is a ray cast across the plane into the live
-  cross-sections, printed darker the nearer the hit, which is how Abbott's Flatlanders
-  read distance through fog. The plan shrinks to an inset underneath.
-* **1D.** One point. The field of view closes as the second axis closes, until every
-  column is the same ray.
-
-Between two and three dimensions the painted picture is shown in a band and every row is
-drawn toward the horizon row, so the picture thins continuously into the Flatlander's
-line. The eye sits at the exact height of the slice, which makes the middle row of the
-3D picture precisely that line.
-
-Inside, the stick is forward, back and strafe, and the mouse, arrow keys or right thumb
-turn your heading. Red marks at the screen edges point to bodies beside or behind you.
-
-## The run
-
-1. **Plate I, Lineland.** One axis.
-2. **Plate II, Flatland.** The line turns out to be a slit in a plane.
-3. **Plate III, Spaceland.** The page turns out to be a sheet lying in a painted world.
-4. **Plate IV, Hyperland.** That world is a cut through something larger.
-5. **Plate V, The Edge.** Two and a half dimensions, held.
-6. **Plate VI, Tides.** The world breathes between the page and the painting.
-7. **Plate VII, The Eye.** First person, on a tide between the painting and the line.
-8. **Plate VIII, The Bulge.** One large body, met through every fold. The dimension now
-   moves on its own (folds, edges, tides), and you can fold it yourself by spending
-   charges earned from kills.
-9. **Appendices.** Endless, harder each time.
-
-## Controls
-
-| | Keyboard | Touch |
-|---|---|---|
-| Move | W A S D | left thumb |
-| Aim and fire | mouse, or arrow keys | right thumb |
-| Height (3D, 4D) | Space, Shift | ▲ ▼ |
-| Slide along w (4D) | Q, E | kata, ana |
-| Fold a dimension | Z down, X up | fold −, fold + |
-| Step into the craft's eye | V | eye |
-| Pause, sound | P, M | pause, sound |
-
-## Look
-
-* **1D and 2D** are drawn as figures: ET Book, ink on cream, one red, range-frame axes
-  with a rug, direct labels, and a strip showing what an inhabitant's own eye would
-  receive (a line for a Flatlander, two points for a Linelander).
-* **3D and 4D** are painted: brush-stroke lighting with cool shadows and warm lights,
-  foliage and grass as individual dabs, and a Kuwahara pass over the frame. Position
-  along w tints the whole day, from a cool morning (kata) to a warm evening (ana).
-
-## Building the assets
-
-The models are made in Blender, through its Python module:
-
-```
-pip install bpy numpy pillow
-python3 tools/build_assets.py     # models -> assets/models.bin, .json, and assets/src/*.blend, *.glb
-python3 tools/build_textures.py   # brush, daub and paper textures
-```
-
-Every mesh is a closed manifold (metaballs, skin modifier, voxel remesh, convex
-hulls), which is what lets a plane cut give clean closed outlines. Open
-`assets/src/bulgeland.blend` to edit them by hand.
-
-The game itself has no build step: `index.html` loads ES modules from `js/`.
-Serve the folder with any static server.
-
-`window.__bulge` in the console exposes the state, `shift(±1)`, `spawn(type)`,
-`setDim(2.5)` (any value from 1 to 4), `edge(other, seconds)` and
-`tide(lo, hi, period, cycles)` for poking at it.
+Handy query strings: `?all` unlocks every plate, `?q=0`, `?q=1` or `?q=2` fixes the painting quality.
 
 ## Credits
 
-* [three.js](https://threejs.org) (MIT), bundled in `vendor/`.
-* [ET Book](https://github.com/edwardtufte/et-book) by Dmitry Krasny, Bonnie Scranton
-  and Edward Tufte (MIT), in `assets/fonts/`.
-* After Edwin A. Abbott, *Flatland: A Romance of Many Dimensions* (1884).
+Type is [ET Book](https://github.com/edwardtufte/et-book). Rendering uses [three.js](https://threejs.org). The brushwork is an anisotropic Kuwahara filter after Kyprianidis, Kang and Döllner. The run chart is after Charles Joseph Minard, and the idea is after Edwin A. Abbott, *Flatland*, 1884.

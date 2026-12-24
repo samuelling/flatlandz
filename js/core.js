@@ -1,16 +1,15 @@
-// Small maths kit shared by every module.
+// Small maths kit shared by every module. No DOM, so the rules also run in Node.
 export const TAU = Math.PI * 2;
 export const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 export const lerp = (a, b, t) => a + (b - a) * t;
-export const smooth = (a, b, x) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
-export const ease = (t) => t * t * (3 - 2 * t);
+export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+export const smoother = (t) => { t = clamp(t, 0, 1); return t * t * t * (t * (6 * t - 15) + 10); };
+export const easeOut = (t) => { t = 1 - clamp(t, 0, 1); return 1 - t * t * t; };
+export const damp = (k, dt) => 1 - Math.exp(-k * dt);
 
 export function rng(seed) {
   let a = seed >>> 0;
-  return function () {
+  return () => {
     a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
@@ -18,30 +17,20 @@ export function rng(seed) {
   };
 }
 
-// Tileable-enough 2D value noise.
 export function makeNoise(seed) {
-  const r = rng(seed);
-  const N = 256;
-  const g = new Float32Array(N * N);
+  const r = rng(seed), g = new Float32Array(65536);
   for (let i = 0; i < g.length; i++) g[i] = r();
   const at = (x, y) => g[((y & 255) << 8) | (x & 255)];
   function n2(x, y) {
     const xi = Math.floor(x), yi = Math.floor(y);
     let fx = x - xi, fy = y - yi;
-    fx = fx * fx * (3 - 2 * fx);
-    fy = fy * fy * (3 - 2 * fy);
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
     const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
     return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
   }
   function fbm(x, y, oct = 4) {
     let v = 0, amp = 0.5, tot = 0;
-    for (let i = 0; i < oct; i++) {
-      v += amp * n2(x, y);
-      tot += amp;
-      amp *= 0.5;
-      x = x * 2.03 + 17.1;
-      y = y * 2.03 + 9.7;
-    }
+    for (let i = 0; i < oct; i++) { v += amp * n2(x, y); tot += amp; amp *= 0.5; x = x * 2.03 + 17.1; y = y * 2.03 + 9.7; }
     return v / tot;
   }
   return { n2, fbm };
@@ -61,13 +50,8 @@ export function qMul(a, b, out = [0, 0, 0, 1]) {
   out[3] = aw * bw - ax * bx - ay * by - az * bz;
   return out;
 }
-export function qNorm(q) {
-  const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
-  q[0] /= l; q[1] /= l; q[2] /= l; q[3] /= l;
-  return q;
-}
-// Row-major 3x3 rotation matrix from a quaternion.
-export function qMat(q, m) {
+export function qNorm(q) { const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1; q[0] /= l; q[1] /= l; q[2] /= l; q[3] /= l; return q; }
+export function qMat(q, m) {                       // row-major 3x3
   const x = q[0], y = q[1], z = q[2], w = q[3];
   m[0] = 1 - 2 * (y * y + z * z); m[1] = 2 * (x * y - z * w); m[2] = 2 * (x * z + y * w);
   m[3] = 2 * (x * y + z * w); m[4] = 1 - 2 * (x * x + z * z); m[5] = 2 * (y * z - x * w);
@@ -75,19 +59,9 @@ export function qMat(q, m) {
   return m;
 }
 
-// How much of a 4D body of half-width Rw reaches a slice that sits dw away from its centre.
-// This is exactly how a sphere's cross-section shrinks as the cutting plane leaves its middle.
-export const profile = (dw, Rw) => {
-  const t = dw / Rw;
-  return t * t >= 1 ? 0 : Math.sqrt(1 - t * t);
-};
+// How much of a body of half-width Rw along w reaches a slice dw away from its middle:
+// exactly how a ball's cross-section shrinks as the cutting plane leaves its centre.
+export const profile = (dw, Rw) => { const t = dw / Rw; return t * t >= 1 ? 0 : Math.sqrt(1 - t * t); };
 
-// The craft's own eye. Its field of view, and where its picture sits on the screen
-// when the world has too few dimensions to fill a screen.
-export function eyeFov(W, H) {
-  const v = ((H > W ? 86 : 62) * Math.PI) / 180;
-  return { v, h: 2 * Math.atan(Math.tan(v / 2) * (W / H)) };
-}
-export function eyeBand(W, H) {
-  return { yc: H * 0.36, hb: clamp(H * 0.3, 90, 240) };
-}
+export const NAMES = ['', 'Lineland', 'Flatland', 'Spaceland', 'Hyperland'];
+export const W_MAX = 6;                            // kata -6 (winter) ... home 0 (summer) ... ana +6 (autumn)

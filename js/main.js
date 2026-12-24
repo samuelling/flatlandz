@@ -1,221 +1,172 @@
-// Bulgeland: boot, loop, and the hand-off between the page views and the painted views.
-import { clamp, smooth, lerp, eyeFov, eyeBand } from './util.js';
-import { loadAssets, loadImage } from './assets.js';
-import { newState, update, requestShift, spawnEnemy, startTide, startEdge, forceVd, setView } from './world.js';
-import { Page } from './page.js';
-import { Paint } from './paint.js';
+// Runs the loop and turns the pages.
+import { clamp, lerp, smooth, smoother, NAMES } from './core.js';
+import { Sim } from './sim.js';
+import { Director, PLATES } from './script.js';
+import { loadModels, loadBrush } from './view/assets.js';
+import { Painter, pageView } from './view/painter.js';
+import { Overlay } from './view/overlay.js';
+import { Fx } from './view/fx.js';
 import { Input } from './input.js';
+import { UI, chart } from './ui.js';
 import { Sound } from './audio.js';
-import { Hud, TitleFigure } from './hud.js';
-import { Director } from './director.js';
 
-const $ = (id) => document.getElementById(id);
-const stage = $('stage'), glc = $('gl'), pageEl = $('page'), reticle = $('reticle'), threatL = $('threatL'), threatR = $('threatR');
-let page, paint, input, sound, hud, director, fig;
-let S = null, running = false, paused = false, last = 0, overTimer = 0, glShown = false, pageDpr = 0, pageClear = false;
+const $ = (id) => document.getElementById(id), body = document.body, Q = new URLSearchParams(location.search);
+const store = { get() { try { return JSON.parse(localStorage.getItem('flatlandz')) || {}; } catch { return {}; } }, set(o) { try { localStorage.setItem('flatlandz', JSON.stringify({ ...this.get(), ...o })); } catch { /* private window */ } } };
 
-async function boot() {
-  const fonts = document.fonts ? Promise.all([
-    document.fonts.load('12px ETBook'), document.fonts.load('italic 12px ETBook'), document.fonts.load('600 12px ETBook'),
-  ]).catch(() => 0) : Promise.resolve();
-  const [, brush, daubs] = await Promise.all([loadAssets(), loadImage('assets/brush.png'), loadImage('assets/daubs.png'), fonts]);
-  page = new Page($('pageCanvas'));
-  try { paint = new Paint(glc, { brush, daubs }); }
-  catch (e) { console.error(e); paint = null; }
-  input = new Input(stage);
-  sound = new Sound();
-  hud = new Hud();
-  fig = new TitleFigure($('titleFig'));
-  resize();
-  addEventListener('resize', resize);
-  addEventListener('orientationchange', () => setTimeout(resize, 200));
-  document.addEventListener('visibilitychange', () => { if (document.hidden && running) setPaused(true); });
+const input = new Input($('stage')), ui = new UI(input), sound = new Sound(), ov = new Overlay($('ov'));
+const phone = Q.has('phone') || Math.min(screen.width, screen.height) < 600;
+let painter, G, D, fx, state = 'title', last = 0, demo = 0, clip = 0, clipTo = 0, seen = store.get(), over = 0, plate0 = 0;
+sound.on = seen.sound !== false;
 
-  const go = $('btnBegin');
-  go.disabled = false;
-  go.textContent = paint ? 'Begin' : 'Begin (1D and 2D only: no WebGL here)';
-  go.addEventListener('click', start);
-  $('btnAgain').addEventListener('click', start);
-  $('btnResume').addEventListener('click', () => setPaused(false));
-  $('btnPause').addEventListener('click', () => setPaused(true));
-  $('btnMute').addEventListener('click', toggleMute);
-  $('btnEye').addEventListener('click', () => toggleView());
-
-  S = newState();              // a quiet world behind the title page
-  requestAnimationFrame(frame);
-  window.__bulge = {
-    get S() { return S; }, get paint() { return paint; }, get director() { return director; }, get input() { return input; },
-    start, shift: (d) => requestShift(S, d, true), spawn: (t, o) => spawnEnemy(S, t, o),
-    setDim: (d) => forceVd(S, d), view: (on) => setView(S, on), tide: (lo, hi, period, cycles) => startTide(S, lo, hi, period, cycles), edge: (other, hold, into) => startEdge(S, other, hold, into),
-  };
-}
-
+// ================================================================ sizes
+const probe = $('probe');
 function resize() {
-  const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2.5);
-  pageDpr = Math.min(dpr, 2);
-  page.resize(W, H, pageDpr);
-  if (paint) paint.resize(W, H, dpr);
+  const W = innerWidth, H = innerHeight, d = Math.min(devicePixelRatio || 1, 3), c = getComputedStyle(probe), px = (k) => parseFloat(c[k]) || 0;
+  painter.resize(W, H, d); ov.resize(W, H, Math.min(d, phone ? 3 : 2), { t: px('paddingTop'), r: px('paddingRight'), b: px('paddingBottom'), l: px('paddingLeft') }); input.rail = ov.rail; frameFig();
+}
+let fig = { x: 0, y: 0, w: 1, h: 1 };
+function frameFig() { const r = $('fig').getBoundingClientRect(); fig = { x: r.left, y: r.top, w: Math.max(40, r.width), h: Math.max(40, r.height) }; }
+
+// The title page has a window onto the flying valley. Beginning opens it to the whole screen.
+function window_() {
+  const W = innerWidth, H = innerHeight, k = 1 - smoother(clip), c = $('gl');
+  if (k <= 0.0005) { if (c.style.clipPath) c.style.clipPath = ''; painter.shift = [0, 0]; return; }
+  c.style.clipPath = `inset(${fig.y * k}px ${(W - fig.x - fig.w) * k}px ${(H - fig.y - fig.h) * k}px ${fig.x * k}px)`;
+  painter.shift = [((fig.x + fig.w / 2) / W * 2 - 1) * k, (1 - (fig.y + fig.h / 2) / H * 2) * k];
 }
 
-function start() {
-  sound.init();
-  S = newState();
-  if (paint) paint.tgt = undefined;
-  director = new Director(S, hud, sound, () => input.touch);
-  $('title').hidden = true; $('over').hidden = true; $('paused').hidden = true;
-  $('btnEye').textContent = 'eye';
-  hud.show(true);
-  hud.warn(''); hud.hint('');
-  sound.setDim(1);
-  running = true; paused = false; overTimer = 0;
-  director.begin();
+// ================================================================ the figure on the title page flies itself
+function attract() {
+  G = new Sim(1884 + ((Math.random() * 60) | 0)); G.god = true; G.quiet = true; D = null; fx = new Fx(); demo = 0; G.reach = [1, 4]; G.jump(3); G.level = 6; G.P.p[2] = 8; ui.G = G; ui.D = null; ui.clear();
+  for (let i = 0; i < 50; i++) G.step({ mx: 0, my: 0, ws: 0, dial: 0, goto: 0, fire: false }, 1 / 60); G.events.length = 0;
 }
-
-function setPaused(p) {
-  if (!running) return;
-  paused = p;
-  $('paused').hidden = !p;
-  if (sound.ctx) p ? sound.ctx.suspend() : sound.ctx.resume();
-}
-
-// Step into the craft's own eye, or back out.
-function toggleView() {
-  if (!running || paused) return;
-  setView(S, !S.fpTarget);
-}
-
-function toggleMute() {
-  sound.setMuted(!sound.muted);
-  $('btnMute').textContent = sound.muted ? 'sound off' : 'sound';
-}
-
-function frame(t) {
-  requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (t - last) / 1000 || 0.016);
-  last = t;
-  const W = innerWidth, H = innerHeight;
-
-  if (!$('title').hidden) fig.draw(dt);
-
-  const eye = S.fp > 0.5;
-  const inp = input.sample(eye);
-  if (inp.mute) toggleMute();
-  if (inp.view) toggleView();
-  if (inp.pause && running) setPaused(!paused);
-
-  if (running && !paused) {
-    if (inp.usePointer && eye) {
-      // from the inside the pointer steers: the further from the middle, the faster the turn
-      const xn = (input.pointer.x - W / 2) / (W / 2), m = Math.abs(xn);
-      inp.turn = m < 0.14 ? 0 : Math.sign(xn) * Math.pow((m - 0.14) / 0.86, 1.4);
-    } else if (inp.usePointer) {
-      const P = S.player, ptr = input.pointer;
-      if (S.vd <= 2 || !paint) {
-        const dx = ptr.x - W / 2, dy = -(ptr.y - H / 2);
-        if (Math.hypot(dx, dy) > 6) inp.aim = Math.atan2(dy, dx);
-      } else {
-        const a = paint.aimFrom(ptr.x, ptr.y, P);
-        if (a !== null) inp.aim = a;
-      }
-    }
-    if (inp.foldUp && !requestShift(S, 1) && S.foldEnabled && !S.shift) hud.hint(S.dim === 4 ? 'There is no fifth view here.' : 'No fold charge yet.', 1500);
-    if (inp.foldDown && !requestShift(S, -1) && S.foldEnabled && !S.shift) hud.hint(S.dim === 1 ? 'Nothing below a line.' : 'No fold charge yet.', 1500);
-    if (!paint && S.vd > 2) forceVd(S, 2);
-    director.update(dt);
-    update(S, inp, dt);
-    for (const ev of S.events) {
-      switch (ev.type) {
-        case 'shot': sound.shot(); break;
-        case 'hit': sound.hit(ev.boss); break;
-        case 'kill': sound.kill(); break;
-        case 'hurt': sound.hurt(); if (navigator.vibrate) navigator.vibrate(40); break;
-        case 'enter': sound.enter(); break;
-        case 'spine': sound.spine(); break;
-        case 'shift': sound.shift(ev.from, ev.to, ev.dur); break;
-        case 'tide': case 'edge': sound.swell(ev.lo, ev.hi); break;
-        case 'view':
-          sound.swoop(ev.fp);
-          $('btnEye').textContent = ev.fp ? 'step out' : 'eye';
-          if (ev.fp) hud.hint(input.touch ? 'From the inside: left thumb moves, right thumb turns and fires.' : 'From the inside: W S forward and back, A D strafe, the mouse or \u2190 \u2192 turn. V steps out.', 8000);
-          break;
-        case 'dead': overTimer = 1.8; break;
-      }
-    }
-    S.events.length = 0;
-    if (overTimer > 0) {
-      overTimer -= dt;
-      if (overTimer <= 0) {
-        running = false;
-        hud.show(false);
-        hud.over(S, director.won ? 'The Bulge is resolved; the survey ends' : 'The survey ends');
-      }
-    }
-    sound.setVd(S.vd);
-    hud.frame(S);
+const TOUR = [[4, 9], [3, 7], [2, 9], [1, 6], [2, 6], [3, 6]];
+function pilot(dt) {
+  demo += dt;
+  const P = G.P.p; let best = null, bd = 1e9;
+  for (const f of G.foes) if (f.present && f.r[1] < 60) { const d = Math.abs(f.p[0] - P[0]) + Math.abs(f.r[1] - 20) * 0.4; if (d < bd) { bd = d; best = f; } }
+  if (!G.motion && demo > (G.nextT || 6)) { const i = (G.tour = ((G.tour ?? -1) + 1) % TOUR.length); G.foldTo(TOUR[i][0], 6); G.nextT = demo + 6 + TOUR[i][1]; }
+  if (demo > (G.nextW || 2)) {
+    G.nextW = demo + 4.2; const s = (Director.prototype), d = { G, at: s.at, vee: s.vee, sweep: s.sweep, helix: s.helix }, n = (G.wave = (G.wave || 0) + 1) % 5;
+    if (n === 1) d.vee('glome', 5, { y: 27, h: 9, stay: 7 }); else if (n === 2) d.at('ring', { x: -4, h: 9, y: 100, drift: 12 }); else if (n === 3) d.sweep('glome', 6, 1, 9); else if (n === 4) { d.at('keep', { x: 5, y: 26, h: 8, stay: 8 }); d.at('shell', { x: -6, y: 30, h: 11, stay: 8 }); } else d.helix('bead', 12, { y: 28, h: 9, rad: 4.5, stay: 7 });
   }
-
-  // ------------------------------------------------ draw
-  // Up to two dimensions: the page. Above three: the painting. Between two and three the
-  // page is handed to the painter, who lays it in the scene as a sheet at your height;
-  // or, seen from the inside, the painting is squeezed into the eye's band on the page.
-  const vd = S.vd, e = smooth(0, 1, S.fp), inside = e >= 0.5;
-  let clear = false;
-  if (vd <= 2.0001 || !paint) {
-    if (glShown) { glc.style.visibility = 'hidden'; glShown = false; }
-    if (page.dpr !== pageDpr) page.resize(W, H, pageDpr);
-    pageEl.style.opacity = 1; pageEl.style.display = '';
-    page.draw(S, Math.min(vd, 2), 1, S.fp, 0);
-  } else {
-    if (!glShown) { glc.style.visibility = 'visible'; glShown = true; }
-    const tau = clamp(vd - 2, 0, 1);
-    if (inside) {
-      paint.render(S, vd, dt, null);
-      if (tau < 0.93) {
-        if (page.dpr !== pageDpr) page.resize(W, H, pageDpr);
-        page.draw(S, 2, 0, S.fp, tau);
-        pageEl.style.display = ''; pageEl.style.opacity = 1 - smooth(0.6, 0.92, tau);
-        clear = true;
-      } else pageEl.style.display = 'none';
-    } else {
-      const sheet = tau < 0.97;
-      if (sheet) {
-        // the sheet is a texture now, so it need not be drawn at full retina size
-        const d = Math.min(pageDpr, 1.5);
-        if (page.dpr !== d) page.resize(W, H, d);
-        page.draw(S, 2, 1 - smooth(0.1, 0.34, tau));
-      }
-      paint.render(S, vd, dt, sheet ? page.c : null);
-      const a = 1 - smooth(0.015, 0.08, tau);
-      if (a > 0.004) { pageEl.style.display = ''; pageEl.style.opacity = a; }
-      else pageEl.style.display = 'none';
-    }
-  }
-  if (clear !== pageClear) { pageClear = clear; pageEl.classList.toggle('clear', clear); }
-
-  // first-person furniture over the painting: a reticle, and a mark for what is beside or behind you
-  const fpPaint = running && e > 0.6 && vd > 2 && S.player.alive;
-  const tauR = clamp(vd - 2, 0, 1);
-  reticle.style.opacity = fpPaint ? smooth(0.35, 0.9, tauR) : 0;
-  if (fpPaint) reticle.style.top = lerp(eyeBand(W, H).yc, H / 2, smooth(0.1, 1, tauR)).toFixed(1) + 'px';
-  let tl = 0, tr = 0;
-  if (fpPaint && vd > 2.6) {
-    const P = S.player, hF = eyeFov(W, H).h;
-    for (const en of S.enemies) {
-      if (!en.present) continue;
-      const dx = en.p[0] - P.p[0], dy = en.p[1] - P.p[1], d = Math.hypot(dx, dy);
-      if (d > 18) continue;
-      let rel = P.aim - Math.atan2(dy, dx);
-      rel = Math.atan2(Math.sin(rel), Math.cos(rel));
-      if (Math.abs(rel) < hF * 0.45) continue;
-      const k = clamp(1.25 - d / 18, 0, 1);
-      if (rel > 0) tr = Math.max(tr, k); else tl = Math.max(tl, k);
-    }
-  }
-  threatL.style.opacity = tl; threatR.style.opacity = tr;
+  const h = 8.5 + 1.8 * Math.sin(demo * 0.5), g = Math.max(G.land.ground(P[0], P[1] + 8, P[3]), G.land.ground(P[0], P[1] + 16, P[3])) + 2.5;
+  return { mx: clamp(((best ? best.p[0] * 0.75 : 0) * 0.6 + 3 * Math.sin(demo * 0.42) - P[0]) * 0.13, -0.8, 0.8), my: G.a[2] > 0.5 ? clamp((Math.max(h, g) - P[2]) * 0.3, -1, 1) : 0, ws: G.a[3] > 0.5 ? 0.55 * Math.sin(demo * 0.33) : 0, dial: 0, goto: 0, dash: false, fire: !!best, aim: null };
+}
+function caption() {
+  const v = G.vd, r = Math.round(v), at = Math.abs(v - r) < 0.03;
+  const t = at ? ['', 'One valley in one dimension: a line. What stands on it is everything the line passes through.', 'The same valley in two dimensions: a page. Every outline is a cut through a solid thing.', 'The same valley in three.', 'The same valley in four. To the left is its winter and to the right its autumn, both as real as here.'][r]
+    : v < 2 ? `${v.toFixed(1)} dimensions. The slit in the page is opening.` : v < 3 ? `${v.toFixed(1)} dimensions. The page is sinking through the valley like a tide going out.` : `${v.toFixed(1)} dimensions. The seasons are coming apart.`;
+  ui.put('cap', t, (x) => { $('cap').textContent = x; });
 }
 
-boot().catch((e) => {
+// ================================================================ turning pages
+function begin(i = 0, endless = false) {
+  if (state !== 'title' && state !== 'dead' && state !== 'fin') return;
+  sound.start(); body.classList.add('going'); plate0 = i; clipTo = 1; over = 0;
+  $('veil').classList.add('on');
+  setTimeout(() => launch(i, endless), 520);
+}
+function launch(i, endless, seed = 1884 + ((Math.random() * 400) | 0)) {
+  G = new Sim(seed); fx = new Fx(); D = new Director(G, ui, i, endless); G.jump(endless ? 3 : PLATES[i].dim);
+  if (i || endless) { G.P.p[2] = 8; for (let k = 1; k <= Math.min(i, 5); k++) handout(); }
+  ui.G = G; ui.D = D; ui.held = false; ui.clear(); ui.was = {}; ov.trace.length = 0; ov.filled = 0; clip = clipTo = 1; state = 'play';
+  body.className = 'play' + (input.touch ? ' touch' : ''); $('end').hidden = true; $('veil').classList.remove('on');
+}
+// starting late, you are given what you would have picked up on the way
+function handout() { const pool = D.constructor.TOOLS.filter((t) => (D.tools[t.id] || 0) < t.max), t = pool[(G.rand() * pool.length) | 0]; if (t) { D.tools[t.id] = (D.tools[t.id] || 0) + 1; t.on(G.mods, G); } }
+
+function revive() {
+  // the same flight goes on from the head of the plate you were on
+  $('end').hidden = true; body.classList.remove('over'); state = 'play';
+  const P = G.P; P.alive = true; P.hp = P.hpMax; P.inv = 3; P.oy = 0; P.v = [0, 0, 0, 0]; G.foes = []; G.bolts = []; G.shots = []; G.pull = 0; G.point = 0; G.tension = 1; G.continues++; G.freeTension = false; G.motion = null; G.eyeTarget = 0;
+  const old = D, i = Math.max(0, Math.min(PLATES.length - 1, old.i)); D = new Director(G, ui, old.endless || old.won ? 0 : i, old.endless || old.won); D.tools = old.tools; ui.D = D; ui.clear();
+}
+
+function finish(won) {
+  const n = G.kills.reduce((a, b) => a + b, 0), best = Math.max(seen.best || 0, G.score), hi = G.score > (seen.best || 0) && (seen.best || 0) > 0; seen.best = best; store.set({ best, done: seen.done || won });
+  if (won) seen.done = true;
+  const p = D.plate || PLATES[0], where = p.no.startsWith('App') ? p.no : `Plate ${p.no}, ${p.name}`;
+  $('endH').textContent = won ? 'Flatlandz, entire' : 'Here the line ends';
+  $('endP').textContent = `${won ? 'The whole of it, down to a point and out again.' : `You reached ${where}.`} ${Math.round(G.score).toLocaleString('en-US')} points, ${n} broken, ${G.hits} ${G.hits === 1 ? 'hit' : 'hits'} taken${G.threaded ? `, ${G.threaded} ${G.threaded === 1 ? 'ring' : 'rings'} threaded` : ''}${G.continues ? `, continued ${G.continues === 1 ? 'once' : G.continues + ' times'}` : ''}.${hi ? ' Your best yet.' : ''}`;
+  $('again').textContent = won ? 'Keep flying' : D.endless || D.won ? 'Go again' : `Again from plate ${p.no}`;
+  $('end').hidden = false; $('end').classList.toggle('won', won); body.classList.add('over');
+  $('chart').innerHTML = chart(G, Math.round($('chart').clientWidth || 700)); state = won ? 'fin' : 'dead';
+}
+ui.onFin = () => finish(true);
+ui.onPlate = (i) => { if (i > (seen.far || 0)) { seen.far = i; store.set({ far: i }); } };
+
+function toTitle() {
+  $('veil').classList.add('on');
+  setTimeout(() => { $('end').hidden = $('pause').hidden = true; body.className = 'title' + (input.touch ? ' touch' : ''); attract(); state = 'title'; clip = clipTo = 0; contents(); frameFig(); window_(); $('veil').classList.remove('on'); sound.pause(false); }, 480);
+}
+function contents() {
+  const far = Q.has('all') ? 7 : seen.far || 0, box = $('plates');
+  box.querySelectorAll('button').forEach((b) => b.remove()); box.hidden = far < 1; document.documentElement.classList.toggle('known', far > 0); $('endless').hidden = !(seen.done || Q.has('all'));
+  for (let i = 1; i <= Math.min(far, PLATES.length - 1); i++) { const b = document.createElement('button'); b.textContent = PLATES[i].no; b.title = PLATES[i].name; b.onclick = () => begin(i); box.append(b); }
+}
+function pause(on) {
+  if (on && state === 'play') { state = 'pause'; $('pause').hidden = false; body.classList.add('over'); sound.pause(true); label(); }
+  else if (!on && state === 'pause') { state = 'play'; $('pause').hidden = true; body.classList.remove('over'); sound.pause(false); last = 0; }
+}
+const label = () => { $('sound').textContent = sound.on ? 'Sound on' : 'Sound off'; };
+const flip = () => { sound.set(!sound.on); store.set({ sound: sound.on }); label(); };
+function eye() { if (state === 'play') G.eyeTarget = G.eyeTarget ? 0 : 1; }
+
+$('begin').onclick = () => begin(0); $('endless').onclick = () => begin(0, true); $('again').onclick = () => { if (state === 'fin') { ui.held = false; $('end').hidden = true; body.classList.remove('over'); state = 'play'; } else revive(); };
+$('home').onclick = $('quit').onclick = toTitle; $('resume').onclick = () => pause(false); $('sound').onclick = flip; $('bPause').onclick = () => pause(true); $('bEye').onclick = eye;
+input.wake = () => sound.wake(); $('fig').onclick = () => { if (state === 'title') begin(0); };
+input.on = { eye, sound: flip, pause: () => (state === 'pause' ? pause(false) : pause(true)) };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); sound.pause(true); } else if (state === 'title') sound.pause(false); });
+$('gl').addEventListener('webglcontextlost', (e) => { e.preventDefault(); pause(true); }); $('gl').addEventListener('webglcontextrestored', () => location.reload());
+// on an iPhone the only way to the whole screen is the Home Screen
+if (/iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone) $('home_').hidden = false;
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// ================================================================ the loop
+function advance(dtr, inp) {
+  const dt = G.step(inp, dtr); G.dtLast = dt;
+  if (D && !(ui.held && D.won && G.point <= 0 && !G.motion)) D.step(dt);
+  for (const e of G.events) { fx.event(e, G); sound.event(e, G); if (e.type === 'pulse' || e.type === 'kill') buzz(e); }
+  G.events.length = 0; fx.step(dt, dtr, G);
+}
+let buzzT = 0; function buzz(e) { if (input.touch && navigator.vibrate && e.big && performance.now() - buzzT > 200) { buzzT = performance.now(); navigator.vibrate(18); } }
+
+function tick(dtr) {
+  if (state === 'title') { advance(dtr, pilot(dtr)); caption(); }
+  else if (state !== 'pause') {
+    input.target = G.tide + G.pull; input.openW = G.a[3] > 0.25;
+    const inp = input.sample(dtr);
+    // on the page the craft moves a little further than the finger; in space, where it is nearer, a little further still
+    if (inp.drag) { const k = lerp(1.35 / pageView(innerWidth, innerHeight).s, innerHeight > innerWidth ? 0.088 : 0.10, painter.u || 0); inp.drag[0] *= k; inp.drag[1] *= k; }
+    if (state === 'play' && G.P.alive) { if (!input.touch && input.mouse.seen && G.a[1] > 0.05) inp.aim = painter.aim(input.mouse.x, input.mouse.y, G); } else { inp.mx = inp.my = inp.ws = inp.dial = inp.goto = 0; inp.dash = inp.fire = false; inp.drag = inp.wdrag = null; }
+    advance(dtr, inp);
+    if (state === 'play' && !G.P.alive && (over += dtr) > 2.3) { over = 0; finish(false); }
+  }
+  clip = clamp(clip + Math.sign(clipTo - clip) * (dtr / 1.5), 0, 1);
+}
+function draw(dtr) { window_(); painter.render(G, fx, dtr); ov.draw(G, painter, fx, ui, dtr); if (state !== 'title') ui.frame(G, dtr); }
+
+function loop(t) {
+  requestAnimationFrame(loop);
+  if (last && t - last < 10.5) return;             // a 120 Hz screen gets every other frame: same picture, half the battery
+  const dtr = last ? clamp((t - last) / 1000, 0.001, 1 / 24) : 1 / 60; last = t;
+  if (state === 'pause') return;
+  tick(dtr); draw(dtr); sound.update(G, dtr);
+}
+
+// ================================================================ go
+try {
+  const [, brush] = await Promise.all([loadModels(), loadBrush('assets/brush.webp')]);
+  painter = new Painter($('gl'), { brush }, Q.has('q') ? +Q.get('q') : phone ? 1 : 2, phone); painter.adapt = !Q.has('q');
+  attract(); resize(); contents(); label(); addEventListener('resize', resize); if (document.fonts && document.fonts.ready) document.fonts.ready.then(frameFig);
+  if (matchMedia('(pointer: coarse)').matches) input.setTouch(true);
+  // meet every shader once now, so no fold ever stutters on its first appearance
+  if (!Q.has('still')) for (const v of [2.5, 2, 4, 3]) { G.jump(v); draw(1 / 60); } G.jump(3);
+  body.classList.remove('loading');
+  window.T = { painter, ov, ui, input, sound, begin, launch, finish, pause, toTitle, tick, draw, advance, get G() { return G; }, get D() { return D; }, get fx() { return fx; }, get state() { return state; }, set(s) { state = s; }, ready: true };
+  if (!Q.has('still')) requestAnimationFrame(loop);
+} catch (e) {
   console.error(e);
-  const b = $('btnBegin');
-  if (b) b.textContent = 'Could not load: ' + e.message;
-});
+  $('cap').textContent = 'This needs WebGL 2, and this browser did not provide it.';
+}

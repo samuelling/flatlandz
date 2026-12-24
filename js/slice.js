@@ -1,120 +1,62 @@
-// Live plane cuts through the Blender meshes.
-// A horizontal plane at height H cuts a posed mesh into closed outlines (the 2D view).
-// A line cuts those outlines into intervals (the 1D view).
-import { qMat } from './util.js';
+// Live plane cuts. A level plane through a posed Blender mesh gives a bag of short directed
+// segments: the outline of its section. No loops are needed: the page draws the segments as
+// they come, and counts crossings where it has to know inside from outside.
+import { qMat } from './core.js';
 
 const M = new Float32Array(9);
-let nxt = new Int32Array(0), SX = new Float32Array(0), SY = new Float32Array(0);
-const touched = [];
+let D = new Float32Array(4096), PX = new Float32Array(4096), PY = new Float32Array(4096);
 
-function prepare(model) {
-  if (model.triE) return;
-  const n = model.wn, tri = model.wtri, T = tri.length / 3;
-  const ids = new Map();
-  const triE = new Uint32Array(T * 3);
-  let ne = 0;
-  for (let t = 0; t < T; t++)
-    for (let k = 0; k < 3; k++) {
-      const u = tri[t * 3 + k], v = tri[t * 3 + ((k + 1) % 3)];
-      const key = u < v ? u * n + v : v * n + u;
-      let id = ids.get(key);
-      if (id === undefined) { id = ne++; ids.set(key, id); }
-      triE[t * 3 + k] = id;
-    }
-  model.triE = triE;
-  model.ne = ne;
+export class Bag {
+  constructor(cap = 4096) { this.a = new Float32Array(cap * 4); this.n = 0; }
+  clear() { this.n = 0; return this; }
+  push(ax, ay, bx, by) {
+    if ((this.n + 1) * 4 > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; }
+    const o = this.n++ * 4; this.a[o] = ax; this.a[o + 1] = ay; this.a[o + 2] = bx; this.a[o + 3] = by;
+  }
 }
 
-/**
- * Cut `model`, placed at (px,py,ph) with rotation q and uniform scale s, by the plane h = H.
- * Returns loops: arrays [x0,y0,x1,y1,...] in world x,y. Every loop is closed and consistently wound.
- */
-export function sliceMesh(model, px, py, ph, q, s, H, out) {
-  out.length = 0;
-  if (s <= 0) return out;
+/** Cut `m`, placed at (px, py, ph) with turn q and scale s, by the plane h = H. Appends to `bag`; returns how many segments. */
+export function slice(m, px, py, ph, q, s, H, bag) {
+  if (s <= 0.001) return 0;
   const dz = (H - ph) / s;
-  if (Math.abs(dz) >= model.radius) return out;
-  prepare(model);
+  if (dz > m.radius || dz < -m.radius) return 0;
   qMat(q, M);
-  const wp = model.wpos, n = model.wn, dist = model.dist;
+  const n = m.nv, P = m.pos;
+  if (D.length < n) { D = new Float32Array(n * 1.5); PX = new Float32Array(n * 1.5); PY = new Float32Array(n * 1.5); }
   const a = M[6], b = M[7], c = M[8];
-  let pos = false, neg = false;
-  for (let i = 0, o = 0; i < n; i++, o += 3) {
-    let d = a * wp[o] + b * wp[o + 1] + c * wp[o + 2] - dz;
-    if (d === 0) d = 1e-7;
-    dist[i] = d;
-    if (d > 0) pos = true; else neg = true;
+  let up = false, dn = false;
+  for (let i = 0, o = 0; i < n; i++, o += 3) { let d = a * P[o] + b * P[o + 1] + c * P[o + 2] - dz; if (d === 0) d = 1e-7; D[i] = d; if (d > 0) up = true; else dn = true; }
+  if (!up || !dn) return 0;
+  const I = m.idx, T = I.length, n0 = bag.n;
+  for (let t = 0; t < T; t += 3) {
+    const i = I[t], j = I[t + 1], k = I[t + 2], A = D[i] > 0, B = D[j] > 0, C = D[k] > 0;
+    if (A === B && B === C) continue;
+    // leaves through the edge going down, enters through the edge going up
+    let u, v, p, r;
+    if (A && !B) { u = i; v = j; } else if (B && !C) { u = j; v = k; } else { u = k; v = i; }
+    if (!A && B) { p = i; r = j; } else if (!B && C) { p = j; r = k; } else { p = k; r = i; }
+    const e = cross(P, u, v), ex = QX, ey = QY; cross(P, p, r);
+    bag.push(px + s * ex, py + s * ey, px + s * QX, py + s * QY);
   }
-  if (!pos || !neg) return out;
-  if (nxt.length < model.ne) {
-    nxt = new Int32Array(model.ne).fill(-1);
-    SX = new Float32Array(model.ne);
-    SY = new Float32Array(model.ne);
-  }
-  const tri = model.wtri, triE = model.triE, T = tri.length / 3;
-  touched.length = 0;
-  for (let t = 0, o = 0; t < T; t++, o += 3) {
-    const i0 = tri[o], i1 = tri[o + 1], i2 = tri[o + 2];
-    const d0 = dist[i0], d1 = dist[i1], d2 = dist[i2];
-    const s0 = d0 > 0, s1 = d1 > 0, s2 = d2 > 0;
-    if (s0 === s1 && s1 === s2) continue;
-    // Walk 0 -> 1 -> 2 -> 0. The cut leaves this triangle through the edge that goes
-    // above -> below and enters through the one going below -> above.
-    let ke, kn;
-    if (s0 && !s1) ke = 0; else if (s1 && !s2) ke = 1; else ke = 2;
-    if (!s0 && s1) kn = 0; else if (!s1 && s2) kn = 1; else kn = 2;
-    const u = tri[o + ke], v = tri[o + ((ke + 1) % 3)];
-    const du = dist[u], dv = dist[v], tt = du / (du - dv);
-    const lx = wp[u * 3] + (wp[v * 3] - wp[u * 3]) * tt;
-    const ly = wp[u * 3 + 1] + (wp[v * 3 + 1] - wp[u * 3 + 1]) * tt;
-    const lz = wp[u * 3 + 2] + (wp[v * 3 + 2] - wp[u * 3 + 2]) * tt;
-    const e = triE[o + ke];
-    nxt[e] = triE[o + kn];
-    SX[e] = px + s * (M[0] * lx + M[1] * ly + M[2] * lz);
-    SY[e] = py + s * (M[3] * lx + M[4] * ly + M[5] * lz);
-    touched.push(e);
-  }
-  for (let i = 0; i < touched.length; i++) {
-    let k = touched[i];
-    if (nxt[k] < 0) continue;
-    const loop = [];
-    let guard = 0;
-    while (k >= 0 && nxt[k] >= 0 && guard++ < 20000) {
-      loop.push(SX[k], SY[k]);
-      const k2 = nxt[k];
-      nxt[k] = -1;
-      k = k2;
-    }
-    if (loop.length >= 6) out.push(loop);
-  }
-  return out;
+  return bag.n - n0;
+}
+let QX = 0, QY = 0;
+function cross(P, u, v) {
+  const t = D[u] / (D[u] - D[v]), a = u * 3, b = v * 3, x = P[a] + (P[b] - P[a]) * t, y = P[a + 1] + (P[b + 1] - P[a + 1]) * t, z = P[a + 2] + (P[b + 2] - P[a + 2]) * t;
+  QX = M[0] * x + M[1] * y + M[2] * z; QY = M[3] * x + M[4] * y + M[5] * z;
 }
 
-/** Cut a set of loops by the line y = Y. Returns sorted x pairs [a0,b0,a1,b1,...]. */
-export function cutLoops(loops, Y, out) {
+/** Where the line x = X runs through a run of segments: sorted y intervals inside the solid. */
+export function lineCut(bag, from, to, X, out) {
   out.length = 0;
-  for (const L of loops) {
-    const n = L.length;
-    let x0 = L[n - 2], y0 = L[n - 1];
-    for (let i = 0; i < n; i += 2) {
-      const x1 = L[i], y1 = L[i + 1];
-      if ((y0 > Y) !== (y1 > Y)) out.push(x0 + ((Y - y0) / (y1 - y0)) * (x1 - x0));
-      x0 = x1; y0 = y1;
-    }
+  const c = [];
+  for (let i = from * 4; i < to * 4; i += 4) {
+    const x0 = bag.a[i], x1 = bag.a[i + 2];
+    if ((x0 > X) === (x1 > X)) continue;
+    c.push([bag.a[i + 1] + ((X - x0) / (x1 - x0)) * (bag.a[i + 3] - bag.a[i + 1]), x1 > x0 ? 1 : -1]);
   }
-  out.sort((p, q) => p - q);
-  if (out.length & 1) out.pop();
+  c.sort((p, q) => p[0] - q[0]);
+  let w = 0, s = 0;
+  for (const [y, k] of c) { if (w === 0) s = y; w += k; if (w === 0) out.push(s, y); }
   return out;
-}
-
-export function loopsBounds(loops, bb) {
-  bb[0] = 1e9; bb[1] = -1e9; bb[2] = 1e9; bb[3] = -1e9;
-  for (const L of loops)
-    for (let i = 0; i < L.length; i += 2) {
-      if (L[i] < bb[0]) bb[0] = L[i];
-      if (L[i] > bb[1]) bb[1] = L[i];
-      if (L[i + 1] < bb[2]) bb[2] = L[i + 1];
-      if (L[i + 1] > bb[3]) bb[3] = L[i + 1];
-    }
-  return bb;
 }

@@ -2,101 +2,112 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content">
 <meta name="theme-color" content="#fffff8">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Bulgeland</title>
-<meta name="description" content="A shooter that folds between one, two, three and four dimensions. Every view is a cut through the same world.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23fffff8'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%2316140f' stroke-width='1.6'/%3E%3Crect x='3' y='14.5' width='26' height='3' fill='%23a8261d'/%3E%3C/svg%3E">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Flatlandz">
+<meta name="format-detection" content="telephone=no">
+<title>Flatlandz</title>
+<meta name="description" content="A shooter in one, two, three and four dimensions. One valley, cut down to a page and to a line, and opened out past space.">
+<meta property="og:title" content="Flatlandz">
+<meta property="og:description" content="A shooter in one, two, three and four dimensions.">
+<meta property="og:image" content="https://linglab.org/flatlandz/assets/cover.jpg">
+<meta property="og:url" content="https://linglab.org/flatlandz/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="preload" href="assets/fonts/et-book-roman-old-style-figures.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body class="d1 booting">
+<body class="title loading">
+
 <div id="stage">
   <canvas id="gl"></canvas>
-  <div id="page"><canvas id="pageCanvas"></canvas></div>
-
-  <div id="hud" hidden>
-    <header id="plate">
-      <div class="no"></div>
-      <div class="name"></div>
-      <p class="sub"></p>
-    </header>
-    <aside id="stats">
-      <div class="score"><span id="score">0</span></div>
-      <div class="row" id="hull" aria-label="hull"></div>
-      <div class="row" id="rail" aria-label="dimension">
-        <span data-d="1">1</span><span data-d="2">2</span><span data-d="3">3</span><span data-d="4">4</span><i>D</i><b id="railMark"></b>
-      </div>
-      <div class="row" id="folds" aria-label="fold charges"></div>
-    </aside>
-    <canvas id="wgauge" width="1" height="1"></canvas>
-    <div id="boss" hidden><span class="lbl">the Bulge</span><span class="bar"><i></i></span></div>
-    <div id="hint"></div>
-    <div id="warn"></div>
-    <div id="reticle"></div>
-    <div id="threatL" class="threat"></div>
-    <div id="threatR" class="threat"></div>
-    <div id="banner"><div class="no"></div><div class="name"></div><p class="sub"></p></div>
-
-    <div id="touch">
-      <div class="stick" id="stickL"><i></i></div>
-      <div class="stick" id="stickR"><i></i></div>
-      <div class="pad" id="padLift"><button data-act="up" aria-label="rise">&#9650;</button><button data-act="down" aria-label="sink">&#9660;</button></div>
-      <div class="pad" id="padW"><button data-act="ana" aria-label="ana">ana</button><button data-act="kata" aria-label="kata">kata</button></div>
-      <div class="pad" id="padFold"><button data-act="foldDown" aria-label="fold down">fold &minus;</button><button data-act="foldUp" aria-label="fold up">fold +</button></div>
-    </div>
-    <div id="corner">
-      <button id="btnPause" aria-label="pause">pause</button>
-      <button id="btnMute" aria-label="sound">sound</button>
-      <button id="btnEye" aria-label="first person">eye</button>
-    </div>
-  </div>
-
-  <section id="title" class="sheet">
-    <div class="inner">
-      <p class="eyebrow">A shooter of many dimensions</p>
-      <h1>Bulgeland</h1>
-      <canvas id="titleFig" width="1" height="1"></canvas>
-      <p class="caption"><span class="fig">Figure 1.</span> One ring, turning, met three ways. Lineland meets two strokes, Flatland two discs that widen into a band, Spaceland the ring. None of them is wrong.</p>
-      <ol class="steps">
-        <li><b>Plate I, Lineland.</b> One axis. Hold your ground.</li>
-        <li><b>Plate II, Flatland.</b> The line turns out to be a cut through a plane.</li>
-        <li><b>Plate III, Spaceland.</b> The plane turns out to be a cut through a painted world.</li>
-        <li><b>Plate IV, Hyperland.</b> And that world is a cut through something larger.</li>
-        <li><b>After that</b> the dimension stops holding still. It folds slowly, rides the edge between two views, and breathes between them in tides.</li>
-        <li><b>And the view drops inside.</b> A Spacelander's eye gets a picture, a Flatlander's one line, a Linelander's one point.</li>
-      </ol>
-      <button id="btnBegin" class="go" disabled>Loading&hellip;</button>
-      <table class="keys">
-        <tr><th></th><th>Keyboard</th><th>Touch</th></tr>
-        <tr><td>Move</td><td>W A S D</td><td>left thumb</td></tr>
-        <tr><td>Aim and fire</td><td>mouse, or arrow keys</td><td>right thumb</td></tr>
-        <tr><td>Height <i>(3D, 4D)</i></td><td>Space, Shift</td><td>&#9650; &#9660;</td></tr>
-        <tr><td>Slide along w <i>(4D)</i></td><td>Q, E</td><td>kata, ana</td></tr>
-        <tr><td>Fold a dimension</td><td>Z down, X up</td><td>fold &minus;, fold +</td></tr>
-        <tr><td>Step into the craft's eye</td><td>V</td><td>eye</td></tr>
-      </table>
-    </div>
-  </section>
-
-  <section id="over" class="sheet" hidden>
-    <div class="inner">
-      <p class="eyebrow" id="overEyebrow">The survey ends</p>
-      <h1 id="overScore">0</h1>
-      <p class="caption" id="overLine"></p>
-      <table class="tally" id="tally"></table>
-      <button id="btnAgain" class="go">Begin again</button>
-    </div>
-  </section>
-
-  <section id="paused" class="sheet thin" hidden>
-    <div class="inner">
-      <p class="eyebrow">Paused</p>
-      <button id="btnResume" class="go">Resume</button>
-    </div>
-  </section>
+  <canvas id="ov"></canvas>
 </div>
+
+<div id="hud" aria-live="off">
+  <header id="where" class="slip"><b id="no"></b> <span id="name"></span></header>
+  <aside id="tally" class="slip">
+    <div id="score">0</div>
+    <div id="mult" aria-label="dimensions used lately"><span id="times"></span><i>1</i><i>2</i><i>3</i><i>4</i></div>
+    <div id="hull" aria-label="hull"></div>
+  </aside>
+  <div id="words">
+    <div id="card"><div class="slip"><b></b><span></span></div></div>
+    <p id="say" class="slip"></p>
+    <p id="hint" class="slip"></p>
+  </div>
+  <div id="thumbL" class="thumb"></div>
+  <div id="thumbR" class="thumb"></div>
+  <nav id="buttons" class="slip">
+    <button id="bEye" title="See from inside (V)" aria-label="See from inside"><svg viewBox="0 0 24 24"><path d="M2 12c3-5 6.5-7 10-7s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    <button id="bPause" title="Pause (P)" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  </nav>
+</div>
+
+<main id="front" class="scroll">
+  <div class="text">
+    <h1>Flatlandz</h1>
+    <p class="sub">A shooter in one, two, three and four dimensions</p>
+    <p class="body">One valley and everything in it, cut down to a page, then to a line, then opened out past space. You turn the dimension yourself, and it is your best weapon: what is closed in one is open in the next.</p>
+    <p class="go"><button id="begin">Begin</button></p>
+    <div class="more">
+      <p id="plates" hidden><span class="lbl">From plate</span></p>
+      <p><button id="endless" hidden>Fly without end</button></p>
+      <p id="home_" hidden>For the whole screen: Share, then Add to Home Screen.</p>
+    </div>
+    <table class="keys">
+      <tr class="k"><td>W A S D</td><td>fly</td></tr>
+      <tr class="k"><td>mouse</td><td>aim (you fire by yourself)</td></tr>
+      <tr class="k"><td>1 2 3 4, or scroll</td><td>turn the dimension</td></tr>
+      <tr class="k"><td>Q E</td><td>slide along the fourth axis</td></tr>
+      <tr class="k"><td>space</td><td>roll clear</td></tr>
+      <tr class="t"><td>drag on the left</td><td>fly (you fire by yourself)</td></tr>
+      <tr class="t"><td>flick up or down on the right</td><td>turn the dimension</td></tr>
+      <tr class="t"><td>drag sideways on the right</td><td>slide along the fourth axis</td></tr>
+      <tr class="t"><td>tap</td><td>roll clear</td></tr>
+    </table>
+  </div>
+  <figure>
+    <div id="fig"></div>
+    <figcaption><b>Figure 1.</b> <span id="cap">The valley is being painted.</span></figcaption>
+  </figure>
+</main>
+
+<section id="end" class="scroll" hidden>
+  <div class="sheet">
+    <h2 id="endH"></h2>
+    <p id="endP"></p>
+    <div id="chart"></div>
+    <p class="note">Your flight, after Minard. Height is the dimension you were in, and the width of the red band is the hull you had left. The grey line is where the tide stood. Ticks below are what you broke.</p>
+    <p class="go"><button id="again"></button> <button id="home">Title page</button></p>
+  </div>
+</section>
+
+<section id="pause" hidden>
+  <div class="sheet small">
+    <h2>Paused</h2>
+    <table class="keys">
+      <tr class="k"><td>W A S D, mouse</td><td>fly, aim</td></tr>
+      <tr class="k"><td>1 2 3 4, scroll, Z X</td><td>turn the dimension</td></tr>
+      <tr class="k"><td>Q E</td><td>slide along w</td></tr>
+      <tr class="k"><td>space</td><td>roll clear</td></tr>
+      <tr class="k"><td>V, M, P</td><td>eye, sound, pause</td></tr>
+      <tr class="t"><td>drag on the left</td><td>fly</td></tr>
+      <tr class="t"><td>flick on the right</td><td>one dimension up or down</td></tr>
+      <tr class="t"><td>drag on the right</td><td>up and down, hold in between;<br>sideways, slide along w</td></tr>
+      <tr class="t"><td>tap</td><td>roll clear</td></tr>
+    </table>
+    <p class="go"><button id="resume">Resume</button> <button id="sound">Sound on</button> <button id="quit">Title page</button></p>
+  </div>
+</section>
+
+<div id="veil"></div>
+<div id="probe" aria-hidden="true"></div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

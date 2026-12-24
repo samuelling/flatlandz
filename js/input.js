@@ -1,119 +1,91 @@
-// Keyboard, mouse and two-thumb touch, folded into one sample per frame.
+// Keyboard, mouse and thumbs, folded into one sample a frame.
+import { clamp } from './core.js';
+
+const DIAL = 150;                                  // points of thumb for one whole dimension
+const FLICK = 0.26;                                // points a millisecond at release: faster than this is a flick, one dimension exactly
+const SLIDE = 22;                                  // points of thumb for one unit of w
+
 export class Input {
   constructor(stage) {
-    this.keys = new Set();
-    this.pointer = { x: 0, y: 0, down: false, seen: false };
-    this.aimSrc = 'mouse';
-    this.edges = { foldUp: false, foldDown: false, pause: false, mute: false, view: false };
-    this.held = { up: false, down: false, ana: false, kata: false };
-    this.L = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
-    this.R = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
-    this.touch = false;
-    this.stickL = document.getElementById('stickL');
-    this.stickR = document.getElementById('stickR');
+    this.keys = new Set(); this.mouse = { x: innerWidth / 2, y: innerHeight * 0.4, seen: false };
+    this.touch = false; this.L = null; this.R = null; this.wheel = 0; this.tapped = false; this.once = {}; this.goto = 0; this.rail = null; this.on = {}; this.idle = 0;
+    this.knobL = document.getElementById('thumbL'); this.knobR = document.getElementById('thumbR');
 
     addEventListener('keydown', (e) => {
-      if (e.repeat) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const c = e.code;
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c) && !(e.target.closest && e.target.closest('button, a'))) e.preventDefault();
+      if (e.repeat) return;
       this.keys.add(c);
-      if (c === 'KeyX' || c === 'BracketRight') this.edges.foldUp = true;
-      if (c === 'KeyZ' || c === 'BracketLeft') this.edges.foldDown = true;
-      if (c === 'KeyP' || c === 'Escape') this.edges.pause = true;
-      if (c === 'KeyM') this.edges.mute = true;
-      if (c === 'KeyV') this.edges.view = true;
-      if (c.startsWith('Arrow')) this.aimSrc = 'keys';
-      if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault();
+      if (/^(Digit|Numpad)[1-4]$/.test(c)) this.goto = +c.slice(-1);
+      if (c === 'Space' || c.startsWith('Shift')) this.once.dash = true;
+      if (c === 'KeyV') this.fire('eye'); if (c === 'KeyP' || c === 'Escape') this.fire('pause'); if (c === 'KeyM') this.fire('sound');
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => { this.keys.clear(); this.pointer.down = false; });
+    addEventListener('blur', () => { this.keys.clear(); this.L = this.R = null; this.knobs(); });
+    addEventListener('wheel', (e) => { if (e.target.closest && e.target.closest('.scroll')) return; this.wheel -= clamp(e.deltaY * (e.deltaMode ? 18 : 1), -120, 120); }, { passive: true });
 
+    this.target = 1; this.openW = false; this.dragX = this.dragY = 0; this.wake = null;
     stage.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button, .sheet')) return;
+      if (this.wake) this.wake();
       if (e.pointerType === 'touch') {
-        this.setTouch();
-        const side = e.clientX < innerWidth / 2 ? this.L : this.R;
-        if (side.id === null) {
-          side.id = e.pointerId; side.ox = side.x = e.clientX; side.oy = side.y = e.clientY;
-          this.showStick(side);
-        }
-        e.preventDefault();
-      } else {
-        this.pointer.down = true; this.pointer.x = e.clientX; this.pointer.y = e.clientY; this.pointer.seen = true;
-        this.aimSrc = 'mouse';
-      }
+        this.setTouch(true);
+        const t = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: e.timeStamp, tm: e.timeStamp, vy: 0, far: 0, axis: '', d0: this.target, tick: 0 };
+        const r = this.rail;
+        if (r && e.clientX > r.x - 30 && e.clientY > r.y1 - 24 && e.clientY < r.y0 + 24) t.tick = clamp(Math.round(1 + (3 * (r.y0 - e.clientY)) / (r.y0 - r.y1)), 1, 4);
+        if (!t.tick && e.clientX < innerWidth * 0.55 && !this.L) this.L = t; else if (!this.R) this.R = t; else if (!this.L) this.L = t;
+        this.knobs();
+      } else { this.setTouch(false); this.move(e); if (e.button === 2) this.once.dash = true; }
     });
     addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'touch') {
-        for (const s of [this.L, this.R]) if (s.id === e.pointerId) { s.x = e.clientX; s.y = e.clientY; this.showStick(s); }
-      } else {
-        this.pointer.x = e.clientX; this.pointer.y = e.clientY; this.pointer.seen = true;
-        if (Math.abs(e.movementX) + Math.abs(e.movementY) > 0) this.aimSrc = 'mouse';
-      }
+      if (e.pointerType !== 'touch') { this.move(e); return; }
+      for (const t of [this.L, this.R]) if (t && t.id === e.pointerId) { const n = e.timeStamp; t.vy += ((e.clientY - t.y) / Math.max(4, n - t.tm) - t.vy) * 0.5; t.tm = n; t.x = e.clientX; t.y = e.clientY; t.far = Math.max(t.far, Math.hypot(t.x - t.x0, t.y - t.y0)); }
+      this.knobs();
     });
     const up = (e) => {
-      if (e.pointerType === 'touch') {
-        for (const s of [this.L, this.R]) if (s.id === e.pointerId) { s.id = null; this.showStick(s); }
-      } else this.pointer.down = false;
+      if (e.pointerType !== 'touch') return;
+      for (const s of ['L', 'R']) {
+        const t = this[s]; if (!t || t.id !== e.pointerId) continue;
+        const n = e.timeStamp, ms = n - t.t, dx = t.x - t.x0, dy = t.y - t.y0; this[s] = null;
+        if (e.type === 'pointercancel') continue;
+        if (t.far < 13) { if (t.tick) this.goto = t.tick; else if (ms < 280) this.once.dash = true; }
+        else if (s === 'R' && ms < 650 && n - t.tm < 70 && Math.abs(t.vy) > FLICK && t.vy * dy > 0 && Math.abs(dy) > 22 && Math.abs(dy) > 1.2 * Math.abs(dx)) this.goto = clamp(Math.round(t.d0) - Math.sign(dy) * (Math.abs(dy) > 170 ? 2 : 1), 1, 4);
+        else if (t.axis === 'd' && Math.abs(this.target - Math.round(this.target)) < 0.12) this.goto = clamp(Math.round(this.target), 1, 4);      // settles on a whole number when you let go near one
+      }
+      this.knobs();
     };
-    addEventListener('pointerup', up);
-    addEventListener('pointercancel', up);
+    addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    // Safari: no loupe, no double-tap zoom, no swipe back from the edge while you are flying
+    stage.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    document.addEventListener('touchmove', (e) => { if (e.cancelable && !(e.target.closest && e.target.closest('.scroll'))) e.preventDefault(); }, { passive: false });
+    document.addEventListener('dblclick', (e) => e.preventDefault());
     stage.addEventListener('contextmenu', (e) => e.preventDefault());
-
-    for (const b of document.querySelectorAll('#touch button')) {
-      const act = b.dataset.act;
-      const on = (e) => {
-        e.preventDefault(); e.stopPropagation();
-        this.setTouch();
-        b.classList.add('down');
-        if (act === 'foldUp' || act === 'foldDown') this.edges[act] = true; else this.held[act] = true;
-      };
-      const off = (e) => { e.preventDefault(); b.classList.remove('down'); if (act in this.held) this.held[act] = false; };
-      b.addEventListener('pointerdown', on);
-      b.addEventListener('pointerup', off);
-      b.addEventListener('pointercancel', off);
-      b.addEventListener('pointerleave', off);
-    }
+    document.addEventListener('gesturestart', (e) => e.preventDefault());
   }
 
-  setTouch() {
-    if (!this.touch) { this.touch = true; document.body.classList.add('touch'); }
-  }
+  fire(k) { if (this.on[k]) this.on[k](); }
+  move(e) { if (this.touch && !e.movementX && !e.movementY) return; this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.seen = true; this.setTouch(false); }
+  setTouch(v) { if (this.touch === v) return; this.touch = v; document.body.classList.toggle('touch', v); }
+  knobs() { for (const [t, el] of [[this.L, this.knobL], [this.R, this.knobR]]) { if (!el) continue; el.classList.toggle('on', !!t); if (t) { el.style.transform = `translate(${t.x}px, ${t.y}px)`; el.dataset.axis = t.axis; } } }
 
-  showStick(s) {
-    const el = s === this.L ? this.stickL : this.stickR;
-    el.classList.toggle('on', s.id !== null);
-    if (s.id === null) return;
-    el.style.left = s.ox + 'px'; el.style.top = s.oy + 'px';
-    let dx = s.x - s.ox, dy = s.y - s.oy;
-    const l = Math.hypot(dx, dy), m = 46;
-    if (l > m) { dx *= m / l; dy *= m / l; }
-    el.firstElementChild.style.transform = `translate(${dx}px, ${dy}px)`;
-  }
-
-  // `eye` is true while the view is first person: arrows and the right thumb then turn
-  // the heading instead of pointing it.
-  sample(eye = false) {
-    const k = this.keys, has = (c) => k.has(c);
-    const o = { mx: 0, my: 0, aim: null, fire: false, lift: 0, wshift: 0, foldUp: this.edges.foldUp, foldDown: this.edges.foldDown,
-      pause: this.edges.pause, mute: this.edges.mute, view: this.edges.view, usePointer: false, turn: 0 };
-    this.edges.foldUp = this.edges.foldDown = this.edges.pause = this.edges.mute = this.edges.view = false;
-    o.mx = (has('KeyD') ? 1 : 0) - (has('KeyA') ? 1 : 0);
-    o.my = (has('KeyW') ? 1 : 0) - (has('KeyS') ? 1 : 0);
-    o.lift = (has('Space') || has('KeyR') || this.held.up ? 1 : 0) - (has('ShiftLeft') || has('ShiftRight') || has('KeyF') || has('KeyC') || this.held.down ? 1 : 0);
-    o.wshift = (has('KeyE') || this.held.ana ? 1 : 0) - (has('KeyQ') || this.held.kata ? 1 : 0);
-    const ax = (has('ArrowRight') ? 1 : 0) - (has('ArrowLeft') ? 1 : 0), ay = (has('ArrowUp') ? 1 : 0) - (has('ArrowDown') ? 1 : 0);
-    if (eye && (ax || ay)) { o.turn = ax; o.fire = true; }
-    else if (ax || ay) { o.aim = Math.atan2(ay, ax); o.fire = true; }
-    else if (this.aimSrc === 'mouse' && this.pointer.seen && !this.touch) { o.usePointer = true; o.fire = this.pointer.down; }
-    const dead = 9, full = 46;
-    if (this.L.id !== null) {
-      const dx = this.L.x - this.L.ox, dy = this.L.y - this.L.oy, l = Math.hypot(dx, dy);
-      if (l > dead) { const m = Math.min(1, (l - dead) / (full - dead)); o.mx = (dx / l) * m; o.my = (-dy / l) * m; }
-    }
-    if (this.R.id !== null) {
-      const dx = this.R.x - this.R.ox, dy = this.R.y - this.R.oy, l = Math.hypot(dx, dy);
-      if (eye) { o.turn = Math.max(-1, Math.min(1, dx / full)); o.fire = true; o.usePointer = false; }
-      else if (l > dead) { o.aim = Math.atan2(-dy, dx); o.fire = true; o.usePointer = false; }
+  // one frame's worth of intentions
+  sample(dt) {
+    const k = this.keys, h = (...c) => c.some((q) => k.has(q)), o = { mx: 0, my: 0, ws: 0, dial: 0, goto: this.goto, dash: !!this.once.dash, fire: true, aim: null };
+    this.once = {}; this.goto = 0;
+    o.mx = (h('KeyD', 'ArrowRight') ? 1 : 0) - (h('KeyA', 'ArrowLeft') ? 1 : 0);
+    o.my = (h('KeyW', 'ArrowUp') ? 1 : 0) - (h('KeyS', 'ArrowDown') ? 1 : 0);
+    o.ws = (h('KeyE') ? 1 : 0) - (h('KeyQ') ? 1 : 0);
+    o.dial = ((h('KeyX', 'BracketRight') ? 1 : 0) - (h('KeyZ', 'BracketLeft') ? 1 : 0)) * 1.1 * dt + this.wheel * 0.0026; this.wheel = 0;
+    const L = this.L, R = this.R;
+    if (L) { o.drag = [L.x - L.lx, L.ly - L.y]; L.lx = L.x; L.ly = L.y; }                     // the craft goes where the finger goes
+    if (R) {
+      const dx = R.x - R.x0, dy = R.y - R.y0;
+      if (!R.axis && R.far > 11) { R.axis = this.openW && Math.abs(dx) > Math.abs(dy) ? 'w' : 'd'; R.ax = R.x; R.ay = R.y; }
+      // a long stroke the other way changes its mind
+      if (R.axis && this.openW && (R.axis === 'd' ? Math.abs(R.x - R.ax) > 44 && Math.abs(R.y - R.ay) < 30 : Math.abs(R.y - R.ay) > 44 && Math.abs(R.x - R.ax) < 30)) { R.axis = R.axis === 'd' ? 'w' : 'd'; R.ax = R.x; R.ay = R.y; }
+      if (R.axis === 'd') { o.dial += (R.ly - R.y) / DIAL; if (Math.abs(R.y - R.ay) > 60) R.ax = R.x; }
+      if (R.axis === 'w') { o.wdrag = (R.x - R.lx) / SLIDE; if (Math.abs(R.x - R.ax) > 60) R.ay = R.y; }
+      R.lx = R.x; R.ly = R.y;
     }
     return o;
   }
