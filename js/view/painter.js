@@ -497,7 +497,7 @@ export class Painter {
     const el = lerp(Math.PI / 2, port ? 0.33 : 0.27, 1 - Math.pow(1 - smooth(0.02, 1, tau), 1.7));
     this.cx += (p[0] - this.cx) * damp(6, dtr); this.ch += (p[2] - this.ch) * damp(5, dtr);
     const sh = fx.shake * fx.shake * 0.45, t = this.time, jx = Math.sin(t * 71) * sh, jy = Math.cos(t * 83) * sh;
-    const fx_ = lerp(0, this.cx * 0.8, u), fy = lerp(G.Y + pv.yc, p[1] + 2.9, Math.pow(u, 0.8)), fh = lerp(p[2], Math.max(this.ch, 2.6) * 0.86 + 1.75, u);
+    const fx_ = lerp(0, this.cx * (port ? 0.91 : 0.8), u), fy = lerp(G.Y + pv.yc, p[1] + 2.9, Math.pow(u, 0.8)), fh = lerp(p[2], Math.max(this.ch, 2.6) * 0.86 + 1.75, u);
     const ce = Math.cos(el), se = Math.sin(el);
     const m = (this._m ||= new THREE.Matrix4()), q0 = (this._q0 ||= new THREE.Quaternion()), q1 = (this._q1 ||= new THREE.Quaternion()), E = (this._e ||= new THREE.Euler()), pos = (this._p ||= new THREE.Vector3()), pos1 = (this._p1 ||= new THREE.Vector3());
     g2t(fx_ + jx, fy - D * ce, fh + D * se + jy, pos);

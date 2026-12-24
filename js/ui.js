@@ -6,7 +6,7 @@ const comma = (n) => Math.round(n).toLocaleString('en-US');
 
 export class UI {
   constructor(input) {
-    this.input = input; this.markD = 0; this.gates = null; this.D = null; this.G = null; this.held = false;
+    this.input = input; this.markD = 0; this.gates = null; $('offer').hidden = true; this.D = null; this.G = null; this.held = false;
     this.no = $('no'); this.name = $('name'); this.card = $('card'); this.sayE = $('say'); this.hintE = $('hint'); this.scoreE = $('score'); this.times = $('times'); this.pips = [...document.querySelectorAll('#mult i')]; this.hull = $('hull'); this.root = document.documentElement.style;
     this.was = {}; this.shown = 0; this.t = { say: 0, hint: 0, card: 0 }; this.onFin = null; this.onPlate = null;
   }
@@ -21,7 +21,13 @@ export class UI {
   say(text, secs) { this.sayE.textContent = text; this.show('say', secs); }
   hint(keys, touch, secs) { if (!secs) { this.hush('hint'); return; } this.hintE.textContent = this.touch ? touch : keys; this.show('hint', secs); }
   mark(d) { this.markD = d; }
-  offer(gates) { this.gates = gates; if (gates) this.say('Three instruments. Fly through the one you want.', 5); }
+  // three instruments, named in the order they hang, with the one you are lined up with in red
+  offer(gates) {
+    this.gates = gates; this.was.near = -1; $('offer').hidden = !gates;
+    if (!gates) return;
+    this.hush('say'); this.hush('hint');
+    $('offer').innerHTML = '<p>Fly through the one you want.</p>' + gates.map((f) => `<div><b>${f.tool.name}</b>${f.tool.text}</div>`).join('');
+  }
   fin() { this.held = true; if (this.onFin) this.onFin(); }
   bars() { const D = this.D; if (!D || !D.hearts) return null; D.hearts.label = D.hearts.length > 2 ? 'the last of it' : 'the Bulge'; return D.hearts; }
 
@@ -40,6 +46,7 @@ export class UI {
     this.put('score', Math.round(this.shown), (v) => { this.scoreE.textContent = comma(v); });
     G.recent = G.recent.filter((r) => G.t - r.t < 14); const ds = new Set(G.recent.map((r) => r.d)), key = [1, 2, 3, 4].map((d) => +ds.has(d)).join('');
     this.put('mult', key, () => { this.times.textContent = ds.size > 1 ? '×' + ds.size : ''; this.pips.forEach((p, i) => p.classList.toggle('on', ds.has(i + 1))); });
+    if (this.gates) { let n = 0; this.gates.forEach((f, i) => { if (Math.abs(f.p[0] - G.P.p[0]) < Math.abs(this.gates[n].p[0] - G.P.p[0])) n = i; }); this.put('near', n, () => { document.querySelectorAll('#offer div').forEach((d, i) => d.classList.toggle('near', i === n)); }); }
     this.put('boss', !!(this.D && this.D.hearts), (v) => { document.body.classList.toggle('boss', v); });
     this.put('hull', G.P.hp + '/' + G.P.hpMax, () => { this.hull.innerHTML = Array.from({ length: G.P.hpMax }, (_, i) => `<i class="${i < G.P.hp ? 'on' : ''}"></i>`).join(''); });
   }

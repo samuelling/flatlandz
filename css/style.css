@@ -52,6 +52,12 @@ body.over #hud, body.over #ov { opacity: 0; }
 #hint { margin-top: 6px; font-size: clamp(16px, 1.45vw, 19px); line-height: 1.34; font-style: italic; color: var(--red); }
 #say.on, #hint.on { opacity: 1; }
 
+#offer { position: absolute; left: 50%; top: calc(14px + var(--st)); width: min(660px, 52vw); transform: translateX(-50%); padding: 9px 16px 13px; display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 20px; font-size: 16px; line-height: 1.24; animation: up .5s both; }
+#offer p { grid-column: 1 / -1; margin: 0 0 6px; font-style: italic; color: var(--grey); }
+#offer b { display: block; font-weight: 400; font-style: italic; font-size: 1.24em; line-height: 1.15; margin-bottom: 2px; }
+#offer div { border-top: 1.4px solid transparent; padding-top: 4px; }
+#offer .near { border-color: var(--red); } #offer .near b { color: var(--red); }
+
 #buttons { position: absolute; left: calc(18px + var(--sl)); bottom: calc(16px + var(--sb)); display: flex; gap: 6px; padding: 4px 7px; pointer-events: auto; }
 #buttons button { width: 34px; height: 34px; opacity: .72; display: grid; place-items: center; }
 #buttons button:hover { opacity: 1; }
@@ -122,6 +128,7 @@ h2 { font-weight: 400; font-style: italic; font-size: clamp(32px, 4vw, 54px); li
   #tally { right: calc(8px + var(--sr)); top: calc(8px + var(--st)); padding: 5px 9px 8px 12px; }
   #score { font-size: 28px; } #mult { font-size: 14px; margin-top: 3px; } #hull { margin-top: 6px; } #hull i { width: 9px; height: 9px; }
   #words { left: calc(8px + var(--sl)); right: 124px; width: auto; top: calc(48px + var(--st)); }
+  #offer { left: calc(8px + var(--sl)); right: calc(60px + var(--sr)); width: auto; transform: none; top: calc(150px + var(--st)); padding: 6px 10px 10px; column-gap: 10px; font-size: 14px; line-height: 1.2; }
   .boss #words { top: calc(96px + var(--st)); }
   #card div { bottom: auto; top: 0; padding: 3px 14px 9px 9px; } #card span { font-size: clamp(38px, 12vw, 72px); } #card b { font-size: 17px; }
   #say { font-size: 17px; line-height: 1.27; padding: 6px 10px 8px 9px; } #hint { font-size: 16px; line-height: 1.27; padding: 5px 10px 7px 9px; margin-top: 5px; }
@@ -145,6 +152,7 @@ h2 { font-weight: 400; font-style: italic; font-size: clamp(32px, 4vw, 54px); li
   h1 { font-size: 52px; } .sub { font-size: 16px; margin-top: 6px; } .body { font-size: 14px; line-height: 1.35; margin-top: 8px; } .go { font-size: 22px; margin-top: 10px; } .more { font-size: 14px; margin-top: 6px; } #front .keys { font-size: 13px; margin-top: 8px; line-height: 1.3; }
   figcaption { font-size: 13px; padding-top: 5px; min-height: 3.2em; }
   #words { top: 74px; width: 28vw; left: calc(10px + var(--sl)); } #say { font-size: 15px; } #hint { font-size: 14px; } #card div { bottom: auto; top: 0; } #card span { font-size: 40px; } #card b { font-size: 16px; } #card.on ~ #say, #card.on ~ #hint { opacity: 0; }
+  #offer { width: 50vw; top: calc(6px + var(--st)); font-size: 13px; padding: 5px 12px 8px; }
   #where { top: calc(8px + var(--st)); left: calc(10px + var(--sl)); font-size: 16px; padding: 3px 9px 4px; } #tally { top: calc(6px + var(--st)); right: calc(10px + var(--sr)); padding: 4px 9px 7px 12px; } #score { font-size: 25px; } #mult { font-size: 13px; margin-top: 2px; } #hull { margin-top: 4px; } #hull i { width: 8px; height: 8px; }
   #buttons { bottom: auto; top: calc(38px + var(--st)); left: calc(10px + var(--sl)); padding: 0 4px; } #buttons button { width: 40px; height: 38px; }
   .sheet { padding: 16px 24px; }

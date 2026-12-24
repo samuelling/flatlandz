@@ -204,13 +204,12 @@ export class Overlay {
 
   offers(G, painter, ui, tau) {
     if (!ui.gates) return;
-    const g = this.g, fg = this.fg, page = tau < 0.03, wide = !this.port;
+    const page = tau < 0.03, h = page ? G.P.p[2] : 0;
     for (const f of ui.gates) {
       if (f.dead || f.gone || f.t < 0.4) continue;
-      const s = painter.project(f.p[0], f.p[1], page ? G.P.p[2] : f.p[2], page), t = painter.project(f.p[0], f.p[1], page ? G.P.p[2] : f.p[2] + f.R, page); if (!s || !t) continue;
-      const r = page ? 40 : Math.abs(s[1] - t[1]), a = smooth(0.4, 1.2, f.t) * smooth(-3, 6, f.r[1]), z = clamp(r * 0.42, 15, 30);
-      this.text(f.tool.name, s[0], s[1] + r * 1.12 + z, z, css(fg, a), { align: 'center', italic: true });
-      if (r > 26) { const words = f.tool.text.split(' '); let line = '', y = s[1] + r * 1.12 + z * 1.9; const w = wide ? 210 : 116; for (const q of words) { g.font = `${z * 0.62}px ${FONT}`; if (line && g.measureText(line + ' ' + q).width > w) { this.text(line, s[0], y, z * 0.62, css(fg, a), { align: 'center' }); y += z * 0.76; line = q; } else line = line ? line + ' ' + q : q; } this.text(line, s[0], y, z * 0.62, css(fg, a), { align: 'center' }); }
+      const s = painter.project(f.p[0], f.p[1], h || f.p[2], page), t = painter.project(f.p[0], f.p[1], h || f.p[2] + f.R, page); if (!s || !t) continue;
+      const r = page ? 40 : Math.abs(s[1] - t[1]), z = clamp(r * 0.36, 13, 26);
+      if (r > 24) this.text(f.tool.name, s[0], s[1] + r * 1.1 + z, z, css(this.fg, smooth(24, 34, r) * smooth(-3, 6, f.r[1])), { align: 'center', italic: true });
     }
   }
 

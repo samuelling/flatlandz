@@ -71,16 +71,16 @@ const wait = (s) => (dt) => (s -= dt) <= 0;
 export const TOOLS = [
   { id: 'twin', name: 'Parallel lines', text: 'Two more barrels.', max: 1, on: (m) => { m.twin = 1; } },
   { id: 'spread', name: 'Protractor', text: 'Fire also fans out at the sides.', max: 2, on: (m) => { m.spread++; } },
-  { id: 'pierce', name: 'Plumb line', text: 'Every shot passes through one more body.', max: 2, on: (m) => { m.pierce++; } },
-  { id: 'homing', name: 'French curve', text: 'Shots bend toward what they were meant for.', max: 2, on: (m) => { m.homing++; } },
+  { id: 'pierce', name: 'Plumb line', text: 'Shots pass through one more body.', max: 2, on: (m) => { m.pierce++; } },
+  { id: 'homing', name: 'French curve', text: 'Shots bend toward their targets.', max: 2, on: (m) => { m.homing++; } },
   { id: 'rate', name: 'Vernier', text: 'Fire a quarter faster.', max: 3, on: (m) => { m.rate *= 1.25; } },
   { id: 'dmg', name: 'Hard lead', text: 'Each shot does a third more.', max: 3, on: (m) => { m.dmg *= 1.34; } },
-  { id: 'tether', name: 'Long tether', text: 'Holding the dial away from the tide costs a third less.', max: 2, on: (m) => { m.tether *= 0.66; } },
-  { id: 'graze', name: 'Wide margins', text: 'Near misses count from further off and give back more tension.', max: 2, on: (m) => { m.graze *= 1.4; } },
-  { id: 'pulse', name: 'Compass', text: 'Arriving in a dimension clears a wider circle.', max: 2, on: (m) => { m.pulse *= 1.5; } },
-  { id: 'chain', name: 'Footnotes', text: 'What you break also cracks its neighbours.', max: 2, on: (m) => { m.chain++; } },
-  { id: 'dash', name: 'Quick turn', text: 'The roll comes back almost twice as fast.', max: 1, on: (m) => { m.dash = 1.8; } },
-  { id: 'hull', name: 'New binding', text: 'One more hull, and everything repaired.', max: 3, on: (m, G) => { G.P.hpMax++; G.P.hp = G.P.hpMax; } },
+  { id: 'tether', name: 'Long tether', text: 'Holding the dial costs a third less.', max: 2, on: (m) => { m.tether *= 0.66; } },
+  { id: 'graze', name: 'Wide margins', text: 'Near misses count from further off.', max: 2, on: (m) => { m.graze *= 1.4; } },
+  { id: 'pulse', name: 'Compass', text: 'Arriving clears a wider circle.', max: 2, on: (m) => { m.pulse *= 1.5; } },
+  { id: 'chain', name: 'Footnotes', text: 'What you break cracks its neighbours.', max: 2, on: (m) => { m.chain++; } },
+  { id: 'dash', name: 'Quick turn', text: 'The roll comes back far sooner.', max: 1, on: (m) => { m.dash = 1.8; } },
+  { id: 'hull', name: 'New binding', text: 'One more hull, and all repaired.', max: 3, on: (m, G) => { G.P.hpMax++; G.P.hp = G.P.hpMax; } },
 ];
 
 // ================================================================ the plates
