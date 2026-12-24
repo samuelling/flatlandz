@@ -515,7 +515,8 @@ export class Sim {
     const was = f.present;
     f.present = this.isPresent(f);
     if (f.present && !was) {
-      if (!f.seen && this.vd < 2.4) this.notes.push({ f, t: 0, text: `${f.T.label} enters from ${this.vd < 1.5 ? 'beside' : f.p[2] > P[2] ? 'above' : 'below'}` });
+      const N = (this.told ||= {}), k = (N[f.type] ||= [0, -99]);        // said a few times, then only now and again
+      if (!f.seen && this.vd < 2.4 && (k[0] < 3 || this.t - k[1] > 25)) { k[0]++; k[1] = this.t; this.notes.push({ f, t: 0, text: `${f.T.label} enters from ${this.vd < 1.5 ? 'beside' : f.p[2] > P[2] ? 'above' : 'below'}` }); }
       f.seen = true;
     }
 

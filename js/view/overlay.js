@@ -187,7 +187,7 @@ export class Overlay {
     // land that stands above the page, by marching
     for (let c = 0; c < N; c++) { const s = ((c / N) * 2 - 1) * T; for (let y = 2; y < Math.min(60, z[c]); y += 2.2) if (G.land.ground(P[0] + F[0] * y + R[0] * s * y, P[1] + F[1] * y + R[1] * s * y, P[3]) > P[2]) { z[c] = y; id[c] = 5; break; } }
     for (const b of G.bolts) { const bx = b.x - P[0], by = b.y - P[1], y = bx * F[0] + by * F[1]; if (Math.abs(b.h - P[2]) > 0.8 || y < 0.8) continue; const c = ((bx * R[0] + by * R[1]) / y / T * 0.5 + 0.5) * N, r = Math.max(0.7, (b.r / y / T) * 0.5 * N); for (let i = Math.max(0, Math.floor(c - r)); i <= Math.min(N - 1, c + r); i++) if (y < z[i]) { z[i] = y; id[i] = 6; } }
-    const hh = this.port ? 30 : 34, y0 = this.H * lerp(0.5, this.port ? 0.40 : 0.36, 1 - smooth(0, 0.10, clamp(G.vd - 2, 0, 1))), cw = W / N, COL = [0, [120, 140, 84], [120, 88, 62], [96, 40, 104], [226, 110, 30], [120, 114, 100], [200, 26, 74]];
+    const hh = this.port ? 30 : 34, y0 = this.H * lerp(0.5, this.port ? 0.365 : 0.36, 1 - smooth(0, 0.10, clamp(G.vd - 2, 0, 1))), cw = W / N, COL = [0, [120, 140, 84], [120, 88, 62], [96, 40, 104], [226, 110, 30], [120, 114, 100], [200, 26, 74]];
     g.globalAlpha = a; g.fillStyle = '#f3f1e6'; g.fillRect(0, y0 - hh, W, hh * 2);
     for (let c = 0; c < N; c++) if (id[c]) { const f = Math.exp(-z[c] / 34); g.fillStyle = css(mixc([243, 241, 230], COL[id[c]], Math.min(1, f * 1.25))); g.fillRect(c * cw, y0 - hh, cw + 0.6, hh * 2); }
     g.strokeStyle = css(INK, 0.7); g.lineWidth = 0.8; g.beginPath(); g.moveTo(0, y0 - hh); g.lineTo(W, y0 - hh); g.moveTo(0, y0 + hh); g.lineTo(W, y0 + hh); g.stroke();

@@ -353,7 +353,7 @@ export class Painter {
     for (const k in this.body) this.body[k].clear();
     const add = (m, x, y, h, q, s, style, tone, w, fl, ph, gl) => { if (s > 0.02) { out.push([m, x, y, h, q, s, tone, w]); this.body[m].add(x, y, h, s, s, s, q, fl, ph, style, gl); } };
     if (P.alive && !(P.inv > 0 && P.dash <= 0 && Math.floor(G.real * 13) % 2 && !G.god)) {
-      const hide = this.e > 0.985;
+      const hide = this.e > 0.985 && a[2] > 0.02;               // from the inside you do not see yourself, except on the plan
       if (!hide) {
         const tilt = qMul(P.q, qAxis(1, 0, 0, 0.24 * a[2] * (1 - this.e)));
         add('craft', p[0], p[1], p[2], tilt, 1 + 0.22 * a[2], 0, 1, 1.35, 0, 0, lerp(1, 0.6, a[2]));
@@ -641,7 +641,7 @@ export class Painter {
     r.setRenderTarget(null);
     if (!over) { r.setClearColor(0xfffff8, 1); r.clear(); } else r.clearDepth();
     // from the inside, the plan shrinks to an inset below the eye's own line
-    const si = lerp(1, port ? 0.46 : 0.40, e), vw = this.bw * si, vh = this.bh * si, vx = (this.bw - vw) / 2, vy = lerp((this.bh - vh) / 2, this.bh * (port ? 0.16 : 0.02), e);
+    const si = lerp(1, port ? 0.44 : 0.40, e), vw = this.bw * si, vh = this.bh * si, vx = (this.bw - vw) / 2, vy = lerp((this.bh - vh) / 2, this.bh * (port ? 0.115 : 0.02), e);
     this.inset = { x: vx / k, y: this.H - (vy + vh) / k, w: vw / k, h: vh / k, s: si };
     r.setViewport(vx, vy, vw, vh); r.setScissor(vx, vy, vw, vh); r.setScissorTest(si < 0.999);
     U.uFan.value = 0; U.uClipHi.value = P[2]; U.uFloor.value = P[2]; U.uCam.value.copy(this.pcam.position); U.uDpr.value = k * si; U.uRes.value.set(vw, vh); U.uFrame.value = 1; U.uFade.value = fade; U.uSegA.value = fade; U.uSolid.value = (1 - u) ** 2;
