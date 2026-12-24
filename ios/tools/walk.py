@@ -30,8 +30,12 @@ while True:
     wrong = str(at['came']).startswith('FAILED') or bool(at['log']); bad += wrong; done.append(at)
     print(('BAD ' if wrong else 'ok  ') + name, f"{at['secs']:.1f} s", str(at['came'])[:1400], *(['\n       ' + l[:900] for l in at['log'][:5]]), flush=True); t0 = time.time()
 json.dump(done, open(out / 'steps.json', 'w'), indent=1); print(len(done), 'of', len(steps), 'steps, bad:', bad, flush=True)
-ps = lambda: [l.split(None, 2) for l in sp.run('ps -Ao pid,rss,command | grep WebKit.WebContent | grep -v grep', shell=True, capture_output=True, text=True).stdout.splitlines()]
-was = ps(); print('page process, MB:', [(p, int(m) // 1024) for p, m, _ in was])
-if was: sp.run(['kill', '-9', *[p for p, _, _ in was]]); time.sleep(12); shot('90-after-a-stop'); print('after a stop, MB:', [(p, int(m) // 1024) for p, m, _ in ps()])
+# only the page that belongs to this simulator: its parent is the simulator's own launchd, which carries the device's id
+def page():
+    ps = [l.split(None, 3) for l in sp.run(['ps', '-Ao', 'pid=,ppid=,rss=,command='], capture_output=True, text=True).stdout.splitlines()]
+    boss = {q[0] for q in ps if len(q) > 3 and 'launchd_sim' in q[3] and U in q[3]}
+    return [(q[0], int(q[2]) // 1024) for q in ps if len(q) > 3 and q[1] in boss and 'WebContent' in q[3]]
+was = page(); print('page process, MB:', was)
+if len(was) == 1: sp.run(['kill', '-9', was[0][0]]); time.sleep(12); shot('90-after-a-stop'); print('after a stop, MB:', page())
 r = sim('spawn', U, 'log', 'show', '--last', '6m', '--style', 'compact', '--predicate', 'process == "Flatlandz" AND messageType >= 16'); print('\n'.join(r.stdout.splitlines()[-14:])[:2600])
 sim('terminate', U, ID); sys.exit(1 if bad or len(done) < len(steps) else 0)

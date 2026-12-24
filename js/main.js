@@ -164,7 +164,8 @@ function loop(t) {
 try {
   const [, brush] = await Promise.all([loadModels(), loadBrush('assets/brush.webp')]);
   painter = new Painter($('gl'), { brush }, Q.has('q') ? +Q.get('q') : phone ? 1 : 2, phone); painter.adapt = !Q.has('q');
-  attract(); resize(); contents(); label(); addEventListener('resize', resize); if (document.fonts && document.fonts.ready) document.fonts.ready.then(frameFig);
+  attract(); resize(); contents(); label(); addEventListener('resize', resize); new ResizeObserver(resize).observe(probe, { box: 'border-box' });   // (the notch can make itself known late)
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(frameFig);
   if (matchMedia('(pointer: coarse)').matches) input.setTouch(true);
   // meet every shader once now, so no fold ever stutters on its first appearance
   if (!Q.has('still')) for (const v of [2.5, 2, 4, 3]) { G.jump(v); draw(1 / 60); } G.jump(3);

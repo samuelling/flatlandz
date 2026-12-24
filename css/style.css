@@ -9,6 +9,7 @@
   --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px); --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--serif); overscroll-behavior: none; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
 [hidden] { display: none !important; }
@@ -20,13 +21,13 @@ button:focus-visible { outline: 1.5px solid var(--red); outline-offset: 4px; }
 body.play:not(.touch) #stage { cursor: none; }
 
 /* ---------------------------------------------------------------- in flight */
-/* Words are always ink on paper. On the page the paper is the page; over the painting each
-   label becomes a slip pasted onto it. */
+/* Words are always ink on paper. On the page the paper is the page, and keeps what is drawn there
+   from running through them; over the painting each label becomes a slip pasted onto it. */
 #hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .9s; }
 body.play #hud { opacity: 1; }
 #ov { transition: opacity .5s; }
 body.over #hud, body.over #ov { opacity: 0; }
-.slip { background: rgba(255, 255, 248, calc(var(--shade) * .93)); box-shadow: 0 1px 10px rgba(30, 20, 30, calc(var(--shade) * .28)); }
+.slip { background: rgba(255, 255, 248, calc(.80 + var(--shade) * .13)); box-shadow: 0 1px 10px rgba(30, 20, 30, calc(var(--shade) * .28)); }
 #where { position: absolute; left: calc(18px + var(--sl)); top: calc(14px + var(--st)); padding: 5px 12px 6px; font-size: 19px; }
 #where b { font-weight: 400; color: var(--red); margin-right: .35em; }
 #where span { font-style: italic; }
