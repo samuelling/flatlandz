@@ -15,6 +15,7 @@ run, dev = pick; U = dev['udid']; print(dev['name'], run.split('.')[-1], U, flus
 sim('boot', U); sim('bootstatus', U, '-b', timeout=900)
 r = sim('install', U, app); print('install', r.returncode, r.stderr[:300])
 docs = pathlib.Path(sim('get_app_container', U, ID, 'data').stdout.strip()) / 'Documents'; docs.mkdir(exist_ok=True)
+for f in docs.iterdir(): f.is_file() and f.unlink()                    # nothing left over from the last walk
 steps = json.load(open(tour)); shutil.copy(tour, docs / 'tour.json')
 def shot(name): r = sim('io', U, 'screenshot', '--type=png', str(out / f'{name}.png')); print('no picture:', r.stderr[:200]) if r.returncode else None
 r = sim('launch', U, ID, '-Tour', 'YES'); print('launch', r.stdout.strip(), r.stderr[:300], flush=True)
