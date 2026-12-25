@@ -65,7 +65,7 @@ export const OTHER = [
     d.rank(6, 4, { a: 3, fire: { kind: 'fan', n: 5, beats: 4, sp: 12 } }); yield d.bars(2);
     d.rank(3, 9, { a: -0.6 }); yield d.bars(1);
     d.rank(4, 7, { a: 1.9, fire: { kind: 'aim', beats: 4, sp: 12 }, guns: 2 }); yield d.bars(1);
-    const c = d.figure(60, { r: 22, a: 0, R: 2.5, fire: { kind: 'burst', n: 22, beats: 4, sp: 10.5 } });
+    const c = d.figure(60, { r: 22, a: 0, R: 2.5, fire: { kind: 'burst', n: 16, beats: 4, sp: 10 } });
     d.say('And no one is better than a Circle.', 4);
     d.rank(6, 4, { a: -2, fire: { kind: 'fan', n: 5, beats: 4, off: 0.5, sp: 12 } }); yield d.bars(1);
     d.rank(3, 10, { a: 2.2 }); yield d.bars(1);

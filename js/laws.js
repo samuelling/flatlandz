@@ -79,7 +79,7 @@ export class Families {
   wounded(G, f) { if (f.type !== 'poly' || !f.data || !this.safe(f.data)) return false; f.hp = f.hpMax; return true; }
   kin() {
     return (f, G, dt, ux, uy, d) => {
-      const b = f.data, w = 0.75 * Math.sin(f.t * (1.1 + f.seed) + f.ph[0]) * smooth(3, 14, d), c = Math.cos(w), z = Math.sin(w), v = 3.6 + 1.3 * f.seed; f.hh = G.level;
+      const b = f.data, w = 0.75 * Math.sin(f.t * (1.1 + f.seed) + f.ph[0]) * smooth(3, 14, d), c = Math.cos(w), z = Math.sin(w), v = 3.2 + 1.2 * f.seed; f.hh = G.level;
       f.u[0] = (ux * c - uy * z) * v; f.u[1] = (ux * z + uy * c) * v; f.k = 2.2; const T = b.tree; if (b.heir) { T.t += dt; T.want = Math.min(34, 8 * Math.pow(2, (T.t - 3.4) / 2.5)); T.few = !this.known && this.living(T) < T.want; } b.age += dt * (T.few && b.gen > 1 ? 4 : 1); if (f.shy && !this.safe(b)) f.shy = false;
       if (b.age > b.life && !b.over) { if (this.living(b.tree) < this.most && G.foes.length < 84) this.split(G, f, b); else b.age = 0; }
     };
@@ -559,7 +559,7 @@ export class Old {
   after(G, dt) { const v = G.P.v, k = 1 - Math.exp(-3.4 * dt), a = SLANT / 15.5; this.sl[0] += (v[0] * a - this.sl[0]) * k; this.sl[1] += (v[1] * a - this.sl[1]) * k; const q = Math.hypot(...this.sl), m = q > SLANT * 1.3 ? (SLANT * 1.3) / q : 1; G.tilt = [this.sl[0] * m, this.sl[1] * m]; }
   foe(G, f) {
     if (f.type === 'gate') return; const P = G.P.p, w = P[3] + G.tilt[0] * (f.g[0] - P[0]) + G.tilt[1] * (f.g[1] - P[1]), a = clamp(w / 4.6, -1, 1); if (f.R0 === undefined) { f.R0 = f.R; f.gun = f.fire; f.fall = 0; } f.age = a; f.tint = a; f.p[3] = P[3]; f.w0 = P[3]; f.s = 1;
-    f.R = f.R0 * (a < 0 ? lerp(1, 0.46, smooth(0.1, 0.9, -a)) : lerp(1, 0.94, a)); const prime = Math.abs(a) < 0.36; f.fire = prime ? f.gun : null; if (!prime) f.charge = 0; f.stage = a > 0.36 ? 1 : a < -0.36 ? -1 : 0;
+    f.R = f.R0 * (a < 0 ? lerp(1, 0.46, smooth(0.1, 0.9, -a)) : lerp(1, 0.94, a)); const prime = Math.abs(a) < 0.36; f.fire = prime ? f.gun : null; if (!prime) f.charge = 0; f.stage = a > 0.36 ? 1 : a < -0.36 ? -1 : 0; if (f.stage) f.soft = G.t + 0.5;      // (close to, everyone is of your own time; but nobody hardens in an instant)
   }
   pick(G) { const k = this.king; if (!k || k.dead || !k.present || k.grow < 0.5) return undefined; if (k.stage !== 0 && k.d < 44) return k; let b = null, bs = 1e9; for (const f of G.foes) if (f !== k && f.present && !f.dead && f.type === 'glome' && f.grow > 0.4 && f.d < bs) { bs = f.d; b = f; } return b || k; }
   deaf(G, f) { return f.king && f.stage === 0; }                                     // in his prime nothing touches him
@@ -567,5 +567,5 @@ export class Old {
     if (f.king) { f.hp -= n; if (f.hp <= 0 && !f.dead) { this.end_ = f.stage; G.kill(f, f.p); } return true; }
     if (f.stage > 0 && !f.dead) { f.hp = 0; G.kill(f, f.p); G.ev('crumble', { p: f.p.slice() }); return true; } if (f.stage < 0) { f.hp -= n; if (f.hp <= 0 && !f.dead) G.kill(f, f.p); return true; } return false;
   }
-  hurt(G, why, f) { if (!f || !f.type || f.stage === undefined) return false; const P = G.P.p, v = G.P.v, d = Math.hypot(f.p[0] - P[0], f.p[1] - P[1]) || 1, to = ((f.p[0] - P[0]) * v[0] + (f.p[1] - P[1]) * v[1]) / d; if (f.king || (Math.abs(to) < 4 && f.stage === 0)) return false; if (!f.dead) { G.kill(f, f.p); G.ev('crumble', { p: f.p.slice() }); } return true; }
+  hurt(G, why, f) { if (!f || !f.type || f.stage === undefined) return false; const P = G.P.p, v = G.P.v, d = Math.hypot(f.p[0] - P[0], f.p[1] - P[1]) || 1, to = ((f.p[0] - P[0]) * v[0] + (f.p[1] - P[1]) * v[1]) / d; if (f.king || (Math.abs(to) < 4 && f.stage === 0 && !(f.soft > G.t))) return false; if (!f.dead) { G.kill(f, f.p); G.ev('crumble', { p: f.p.slice() }); } return true; }
 }
