@@ -175,6 +175,7 @@ export class Sim {
   }
 
   isPresent(f) {
+    if (this.law && this.law.present) { const r = this.law.present(this, f); if (r !== undefined) return r && f.s > 0.02; }
     const P = this.P.p, a = this.a, s = Math.max(f.s, f.sWall) * f.R;
     if (s <= 0.02) return false;
     return (1 - a[1]) * ((f.p[0] - P[0]) * this.R[0] + (f.p[1] - P[1]) * this.R[1]) ** 2 + (1 - a[2]) * (f.p[2] - P[2]) ** 2 < (s * 0.98) ** 2;
@@ -359,6 +360,7 @@ export class Sim {
   // The nearest thing you can hurt, with some regard for where you are heading and what is about to hurt you.
   choose(inp) {
     const P = this.P, p = P.p, a = this.a, vl = Math.hypot(P.v[0], P.v[1]);
+    if (this.law && this.law.pick) { const f = this.law.pick(this); if (f !== undefined) return f; }
     if (inp.pick) return inp.pick.present && !inp.pick.dead ? inp.pick : null;
     if (inp.aim) return null;
     let best = null, bs = 1e9;
@@ -378,6 +380,7 @@ export class Sim {
     if (this.mute) return;
     const P = this.P, p = P.p, a = this.a, M = this.mods, F = this.F, R = this.R, sp = 88;
     P.cd = 0.118 / M.rate;
+    if (f && this.law && this.law.fireline && this.law.fireline(this, f, M.dmg * this.density() * 0.36 * (1 + 0.5 * M.twin))) { P.shotN++; this.ev('shot', { n: P.shotN }); return; }
     let dx, dy, dh = 0;
     if (f) {
       const lead = Math.hypot(f.p[0] - p[0], f.p[1] - p[1], f.p[2] - p[2]) / sp;

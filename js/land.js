@@ -2,6 +2,7 @@
 // anywhere inside the ring of stakes. It is a landscape over (x, y, w): every point of ground
 // has three heights, one for each season, and sliding along w blends between them.
 import { clamp, lerp, smooth, rng, makeNoise, W_MAX } from './core.js';
+import { HEDGES } from './laws.js';
 
 export const L = 32;                               // the ground is kept in strips this deep along y
 export const HALFN = 5;                            // strips on each side of the middle
@@ -26,6 +27,7 @@ export const RECIPES = {
   pinewood: { river: 5, bed: 2.0, rough: 1.8, wall: 44, rise: 32, hills: 9, kh: 11, trees: 40, side: 900, pine: 0.85, birch: 0.1, rocks: 46 },
   stacks:   { river: 90, bed: 3.6, rough: 1.0, wall: 47, rise: 30, hills: 15, kh: 14.5, trees: 0, side: 380, pine: 0.5, birch: 0.2, rocks: 40 },
   lawn:     { river: 4, bed: 1.6, rough: 1.0, wall: 46, rise: 25, hills: 4, kh: 8.5, inner: 27, trees: 12, side: 680, pine: 0.2, birch: 0.45, rocks: 16 },
+  maze:     { river: 0, bed: -1.5, rough: 0.35, wall: 54, rise: 26, hills: 0, kh: 1, trees: 0, side: 720, pine: 0.3, birch: 0.3, rocks: 0, hedges: true },
   open:     { river: 9, bed: 2.4, rough: 1.2, wall: 46, rise: 28, hills: 6, kh: 10, inner: 31, trees: 12, side: 620, pine: 0.4, birch: 0.3, rocks: 26 },
 };
 
@@ -144,7 +146,8 @@ export class Land {
       if (G(x, y) < -1.4 || Math.abs(x) < 2 || !clear(x, y, 1)) continue;
       put(['rock_a', 'rock_b', 'rock_c'][(r() * 3) | 0], x, y, 0.7 + r() * r() * 2.2); n--;
     }
-    for (let n = 46, t = 0; n > 0 && t < 300; t++) { const a = r() * 6.283, q = 54 * Math.sqrt(r()), x = q * Math.sin(a), y = q * Math.cos(a); if (G(x, y) > 0.8 && clear(x, y, 1)) { put('bush', x, y, 0.6 + r() * 0.9); n--; } }
+    if (P.hedges) for (const [x, y, a] of HEDGES) put('hedge', x, y, 1).yaw = a;
+    for (let n = P.hedges ? 0 : 46, t = 0; n > 0 && t < 300; t++) { const a = r() * 6.283, q = 54 * Math.sqrt(r()), x = q * Math.sin(a), y = q * Math.cos(a); if (G(x, y) > 0.8 && clear(x, y, 1)) { put('bush', x, y, 0.6 + r() * 0.9); n--; } }
     // survey stakes round the rim: the ticks of the map's edge, standing in the valley
     for (let i = 0; i < STAKES; i++) { const a = (i / STAKES) * 2 * Math.PI; put('stake', (RIM + 2) * Math.sin(a), (RIM + 2) * Math.cos(a), i % 9 === 0 ? 1.5 : 1).yaw = -a; }
   }

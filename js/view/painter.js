@@ -29,7 +29,8 @@ const TREES = {
   oak_b: { crown: 'canopy_b', sp: 0, cells: [0, 1, 2, 3], n: 120, size: [1.9, 3.1] },
   birch: { crown: 'canopy_c', sp: 1, cells: [4, 5], n: 92, size: [1.4, 2.3] },
   pine: { crown: 'pine_body', sp: 2, cells: [6, 7], n: 130, size: [1.7, 2.8] },
-  bush: { crown: 'bush', sp: 3, cells: [4, 5, 0], n: 30, size: [0.7, 1.3] },
+  bush: { crown: 'bush', sp: 3, cells: [4, 5, 0], n: 30, size: [0.7, 1.3], bare: true },
+  hedge: { crown: 'hedge', sp: 3, cells: [4, 5, 0], n: 150, size: [0.8, 1.5], bare: true },
 };
 
 // how many points to a unit on the page, and how far the middle of the screen is ahead of you
@@ -204,7 +205,7 @@ export class Painter {
     };
     const rnd = rng(31);
     for (const [k, T] of Object.entries(TREES)) {
-      if (k !== 'bush') { solid(k, k[0] === 'o' ? k : k + '_lo', 'near', 420, 4, 0.5, true); solid(k, k + '_lo', 'far', 900, 4, 0.5); solid(k, k, 'page', 120, 4, 0); }
+      if (!T.bare) { solid(k, k[0] === 'o' ? k : k + '_lo', 'near', 420, 4, 0.5, true); solid(k, k + '_lo', 'far', 900, 4, 0.5); solid(k, k, 'page', 120, 4, 0); }
       const lift = { value: models[T.crown].h || 0 }, ex = { uSpecies: { value: T.sp }, uLift: lift, uPack: { value: T.sp === 2 ? 0.86 : 0.80 } };
       const crown = (model, set, cap, shadow) => {
         const g = instanced(geoOf(models[model]), cap, spec);
@@ -320,7 +321,7 @@ export class Painter {
       for (const kind in s.inst) {
         const sets = this.sets[kind]; if (!sets) continue;
         for (const p of s.inst[kind]) {
-          if (!p.r && p.seed > thin && kind !== 'arch' && kind !== 'stake') continue;
+          if (!p.r && p.seed > thin && kind !== 'arch' && kind !== 'stake' && kind !== 'hedge') continue;
           const big = kind === 'arch' ? 24 : 11, d = Math.hypot(p.x - X0, p.y - Y0), put = (set) => {
             const gs = sets[set], k = n[kind + set]; if (!gs || k >= gs[0].attributes.iA.count) return;
             for (const g of gs) { const A = g.attributes.iA.array, B = g.attributes.iB.array, o = k * 4; A[o] = p.x; A[o + 1] = p.y; A[o + 2] = p.yaw; A[o + 3] = p.s; B[o] = p.g[0]; B[o + 1] = p.g[1]; B[o + 2] = p.g[2]; B[o + 3] = p.seed; }
@@ -477,7 +478,7 @@ export class Painter {
       if (p.x * p.x + p.y * p.y > 3500) continue;
       const b = baseOf(p, w), T = TREES[kind]; q[2] = Math.sin(p.yaw / 2); q[3] = Math.cos(p.yaw / 2);
       let f = bag.n;
-      if (kind !== 'bush') { slice(models[kind], p.x, p.y, b, q, p.s, H, bag); if (bag.n > f) runs.push([1, f, bag.n, 1.7, T ? 0 : 3]); }
+      if (!(T && T.bare)) { slice(models[kind], p.x, p.y, b, q, p.s, H, bag); if (bag.n > f) runs.push([1, f, bag.n, 1.7, T ? 0 : 3]); }
       if (T) {
         const ws = T.sp === 2 ? 0 : smooth(-0.30, -0.72, s6 + (p.seed - 0.5) * 0.55);
         f = bag.n; if (ws < 0.9) slice(models[T.crown], p.x, p.y, b + (models[T.crown].h || 0) * p.s, q, p.s * (1 - 0.97 * ws), H, bag); if (bag.n > f) runs.push([0, f, bag.n, 1.4, 2]);

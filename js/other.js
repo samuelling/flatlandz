@@ -2,11 +2,37 @@
 // a pull up and out of it, and the same world again, which you cannot see the old way.
 import { clamp, lerp, smooth, TAU } from './core.js';
 import { chase, hover, post, dart } from './minds.js';
-import { Ranks, Families, Strangers } from './laws.js';
+import { Ranks, Families, Strangers, Thread } from './laws.js';
 
 const PI = Math.PI;
 
 export const OTHER = [
+  { no: 'X', name: 'The Thread', dim: 1, land: 'maze', law: (G) => new Thread(G), *run(d) {
+    const G = d.G, L = G.law;
+    G.reach = [1, 1];
+    d.say('Lineland. Everyone keeps the place he was born in.', 4.5);
+    L.queue(G, 17, 14, -1, { v: 8 }); yield d.bars(2);
+    L.queue(G, -20, 12, 1, { v: 8 }); d.say('Nobody ever passes anybody.', 3.5); yield d.bars(1);
+    L.queue(G, 30, 22, -1, { v: 10 }); d.hint('Space rolls you through one or two of them, never through all.', 'Tap to roll through one or two of them, never through all.', 6); yield d.bars(2);
+    L.queue(G, -24, 18, 1, { v: 9 }); yield d.bars(1);
+    // out: the line folds up round you, and it was a page all along
+    G.reach = [1, 2]; d.unhint(); L.queue(G, 20, 16, -1, { v: 7 }); L.queue(G, -20, 14, 1, { v: 7 }); for (let i = 0; i < 5; i++) L.queue(G, 85 + i * 74, 17, i % 2 ? 1 : -1, { v: 6.5 });
+    G.foldTo(2, 3); d.say('But the line is folded.', 4); yield () => G.vd > 1.9;
+    L.see(G); d.say('It goes everywhere. The last of them stands next to the first.', 4.5); yield d.bars(2);
+    d.hint('Space goes through the hedge.', 'Tap to go through the hedge.', 6); L.queue(G, 34, 18, -1, { v: 9 }); yield d.bars(1);
+    L.queue(G, -34, 18, 1, { v: 9 }); yield d.bars(2);
+    // and back
+    d.unhint(); L.queue(G, 30, 16, -1, { v: 9 }); G.foldTo(1, 2.4); yield d.bars(1);
+    d.say('Now you know what is on the other side of the hedge.', 4.5); d.hint('Space steps across the fold.', 'Tap to step across the fold.', 9);
+    L.queue(G, 34, 20, -1, { v: 11 }); L.queue(G, -40, 20, 1, { v: 11 }); yield d.bars(2);
+    L.queue(G, 30, 22, -1, { v: 12 }); yield d.bars(1);
+    const k = L.crown(G, 40); d.hearts = [k]; d.hearts.name = 'the King of Lineland'; d.say('The King. He is the longest line there is, and he has never seen his own back.', 5); yield d.bars(1);
+    for (let i = 0; i < 8 && !k.dead; i++) { L.queue(G, i % 2 ? 30 : -30, 14, i % 2 ? -1 : 1, { v: 11 }); yield d.any(() => k.dead, d.bars(1)); }
+    yield d.any(() => k.dead, d.bars(3)); d.hearts = null; d.unhint(); if (!k.dead) k.gone = true; else d.say('Fool, he had said, Space is Length.', 4);
+    for (const Q of L.queues) for (const f of Q.all) if (!f.dead) f.gone = true;
+    yield d.bars(1);
+  } },
+
   { no: 'XI', name: 'The Ranks', dim: 2, land: 'lawn', law: (G) => new Ranks(G), *run(d) {
     const G = d.G, L = G.law;
     G.reach = [2, 2];
@@ -41,7 +67,7 @@ export const OTHER = [
   } },
 
   { no: 'XII', name: 'Strangers', dim: 2, land: 'lawn', opts: { no: 5 }, law: (G) => new Strangers(G), *run(d) {
-    const G = d.G, L = G.law, she = L.bring(G, 1.5, -27, 0.02, 1, { name: 'an elephant', care: 44 }), calf = L.bring(G, 8, -37, 0.02, 0.66, { name: 'and her calf', ph: 0.4, care: 52 });
+    const G = d.G, L = G.law, she = L.bring(G, 1.5, -27, 0.02, 1, { name: 'an elephant', care: 58 }), calf = L.bring(G, 8, -37, 0.02, 0.66, { name: 'and her calf', ph: 0.4, care: 58 });
     G.reach = [2, 2];
     d.say('Strangers have been reported. Four stout ones, and one that will not keep still.', 5);
     d.folk(3, 8, { a: 0.8 }); yield d.bars(1); d.folk(3, 9, { a: -1.9 }); yield d.bars(1);

@@ -19,7 +19,7 @@ export function unpack(toc, buf) {
     }
     models[name] = { ...m, name, pos, nor, col, idx: new Uint16Array(I.subarray(m.i0, m.i0 + m.ni)), nv: n };
   }
-  models.sponge = sponge(3); models.cube = cube(); models.prism = prism(60); models.twig = prism(12, 0);
+  models.sponge = sponge(3); models.cube = cube(); models.hedge = models.hedge_lo = hedge(); models.prism = prism(60); models.twig = prism(12, 0);
   return models;
 }
 
@@ -63,6 +63,17 @@ function cube(r = 0.17) {
     for (let i = 0; i < n - 1; i++) for (let j = 0; j < n - 1; j++) { const a = b + i * n + j, c = a + n; if (s > 0) idx.push(a, c, c + 1, a, c + 1, a + 1); else idx.push(a, c + 1, c, a, a + 1, c + 1); }
   }
   return { name: 'cube', pos: new Float32Array(pos), nor: new Int8Array(nor), col: new Uint8Array(col), idx: new Uint16Array(idx), nv: pos.length / 3, radius: 1.74 };
+}
+
+// A length of clipped hedge, one cell long.
+function hedge() {
+  const pos = [], nor = [], col = [], idx = [], L = 5.35, W = 0.78, H = 5.9, r = 0.45, U = [-1, -0.94, -0.6, -0.2, 0.2, 0.6, 0.94, 1], V = [-1, -0.45, 0.45, 1], Z = [-0.4, 0.4, 1.6, 3.2, 4.8, H - 0.45, H];
+  const wob = (x, z) => 0.13 * Math.sin(x * 2.3 + z * 1.7) + 0.10 * Math.sin(x * 5.1 - z * 2.9), put = (x, y, z, n) => { const l = Math.hypot(...n) || 1; pos.push(x, y, z); nor.push(...n.map((v) => Math.round((v / l) * 127)), Math.round(127 * (0.5 + 0.5 * Math.min(1, z / 4)))); col.push(120 + 60 * wob(x + y, z), 128, 90, 0); return pos.length / 3 - 1; };
+  const round_ = (z) => (z > H - 0.2 ? 0.80 : 1);
+  const ring = Z.map((z) => { const k = round_(z), o = []; for (const u of U) o.push(put(u * L * (k > 0.9 ? 1 : 0.97), -(W + wob(u * L, z)) * k, z, [0, -1, k < 0.9 ? 1 : 0.1])); for (const u of U.slice().reverse()) o.push(put(u * L * (k > 0.9 ? 1 : 0.97), (W + wob(u * L + 3, z)) * k, z, [0, 1, k < 0.9 ? 1 : 0.1])); return o; }), n = ring[0].length; void r; void V;
+  for (let i = 0; i < Z.length - 1; i++) for (let j = 0; j < n; j++) { const a = ring[i][j], b = ring[i][(j + 1) % n], c = ring[i + 1][j], d = ring[i + 1][(j + 1) % n]; idx.push(a, b, d, a, d, c); }
+  const m = U.length, T = ring[Z.length - 1], B = ring[0]; for (let j = 0; j < m - 1; j++) { const k = n - 1 - j; idx.push(T[j], T[j + 1], T[k - 1], T[j], T[k - 1], T[k]); idx.push(B[j], B[k - 1], B[j + 1], B[j], B[k], B[k - 1]); }
+  return { name: 'hedge', pos: new Float32Array(pos), nor: new Int8Array(nor), col: new Uint8Array(col), idx: new Uint16Array(idx), nv: pos.length / 3, radius: 8, h: 0 };
 }
 
 // A slab or a limb with any number of sides; the shader decides how many (see POLY in glsl.js).

@@ -40,9 +40,10 @@ export class Overlay {
     this.painter = painter; this.G = G;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, W, H); g.lineJoin = 'round'; g.lineCap = 'butt';
     const k = (this.k = smooth(0.40, 0.66, tau)), fg = (this.fg = mixc(INK, CREAM, k)), red = (this.red = mixc(RED, HOT, k)), soft = (this.soft = mixc(GREY, [228, 222, 206], k));
-    if (!G.quiet && !(G.law && G.law.hides && G.law.hides(G))) {
+    const own = G.law && G.law.strip;
+    if (!G.quiet && (own || !(G.law && G.law.hides && G.law.hides(G)))) {
       if (u < 0.6) this.marey(G, painter, u, dtr, 1 - e);
-      if (tau < 0.4 && e < 0.99) this.pageNotes(G, painter, u, tau, e);
+      if (tau < 0.4 && e < 0.99 && !own) this.pageNotes(G, painter, u, tau, e);
       if (e > 0.01 && tau < 0.16) this.eye(G, painter, e * (1 - smooth(0.05, 0.16, tau)));
     } else this.filled = 0;
     if (G.quiet) return;
@@ -164,7 +165,7 @@ export class Overlay {
   // ================================================================ Lineland, after E. J. Marey's train timetable: the line now, and beside it every place its contents have been
   marey(G, painter, u, dtr, vis) {
     const g = this.g, v = pageView(this.W, this.H), P = G.P.p, a = (1 - smooth(0.02, 0.5, u)) * vis, d = this.dpr, sp = this.port ? 34 : 62, H = this.c.height;
-    const F = G.F, R = G.R, C = painter.centre(), cx = painter.lineX || this.W / 2, off = (P[0] - C[0]) * F[0] + (P[1] - C[1]) * F[1], yOf = (y) => (this.H / 2 - (y + off) * v.s) * d, al = (x, y) => (x - P[0]) * F[0] + (y - P[1]) * F[1], here = P[0] * F[0] + P[1] * F[1], ext = this.H / v.s;      // places along the line are measured from you
+    const F = G.F, R = G.R, C = painter.centre(), cx = painter.lineX || this.W / 2, off = (P[0] - C[0]) * F[0] + (P[1] - C[1]) * F[1], yOf = (y) => (this.H / 2 - (y + off) * v.s) * d, al = (x, y) => (x - P[0]) * F[0] + (y - P[1]) * F[1], here = G.law && G.law.strip ? G.law.sg * G.law.s : P[0] * F[0] + P[1] * F[1], ext = this.H / v.s;      // places along the line are measured from you
     if (G.dtLast > 0 && painter.runs) {
       this.carry += dtr * sp * d; const n = Math.min(24, Math.floor(this.carry)); this.carry -= n;
       if (n > 0) {
@@ -173,11 +174,14 @@ export class Overlay {
           q.clearRect(x, 0, n, H);
           // the ground slides by as you move: every eighth unit is one of its lines
           q.fillStyle = 'rgba(150,146,134,0.42)'; for (let y = Math.ceil((here - ext) / 8) * 8; y < here + ext; y += 8) q.fillRect(x, yOf(y - here), n, (y % 64 === 0 ? 1.6 : 0.8) * d);
-          for (const [part, f, t] of painter.runs) {
+          const own = G.law && G.law.strip ? G.law.strip(G) : null;
+          if (own) for (const [a, b, k] of own) { q.fillStyle = `rgba(22,20,15,${k})`; q.fillRect(x, yOf(b), n, Math.max(d, yOf(a) - yOf(b))); }
+          else for (const [part, f, t] of painter.runs) {
             const iv = lineCut(painter.bag, f, t, P[0], P[1], F, this.iv), red = part[6] === 1, core = part[0] === 'nucleus'; if (part[0] === 'gyro') continue;
             q.fillStyle = red ? 'rgba(168,38,29,0.8)' : core ? 'rgba(22,20,15,0.92)' : 'rgba(22,20,15,0.42)';
             for (let i = 0; i < iv.length; i += 2) { const y0 = yOf(iv[i + 1]), y1 = yOf(iv[i]); if (red) q.fillRect(x, (y0 + y1) / 2 - 1.1 * d, n, 2.2 * d); else q.fillRect(x, y0, n, Math.max(d, y1 - y0)); }
           }
+          if (own) { q.fillStyle = 'rgba(168,38,29,0.8)'; q.fillRect(x, yOf(0) - 1.1 * d, n, 2.2 * d); continue; }
           q.fillStyle = 'rgba(168,38,29,0.55)'; for (const s of G.shots) q.fillRect(x, yOf(al(s.x, s.y)) - 0.6 * d, n, 1.2 * d);
           q.fillStyle = 'rgba(22,20,15,0.95)'; for (const b of G.bolts) if (Math.abs((b.x - P[0]) * R[0] + (b.y - P[1]) * R[1]) < 1.2) q.fillRect(x, yOf(al(b.x, b.y)) - 1.4 * d, n, 2.8 * d);
         }
@@ -231,7 +235,7 @@ export class Overlay {
 
   // ================================================================ in the picture
   pops(G, painter, fx, tau) {
-    for (const q of fx.pops) { const s = painter.project(q.p[0], q.p[1], q.p[2], tau < 0.03); if (!s) continue; const a = 1 - smooth(q.life * 0.5, q.life, q.t); this.text(q.text, s[0], s[1] - 10 - q.t * 18, q.big ? 24 : 16, css(q.tone ? this.red : this.fg, a), { align: 'center' }); }
+    for (const q of fx.pops) { const s = G.law && G.law.spot ? G.law.spot(q.p) : painter.project(q.p[0], q.p[1], q.p[2], tau < 0.03); if (!s) continue; const a = 1 - smooth(q.life * 0.5, q.life, q.t); this.text(q.text, s[0], s[1] - 10 - q.t * 18, q.big ? 24 : 16, css(q.tone ? this.red : this.fg, a), { align: 'center' }); }
   }
 
   offers(G, painter, ui, tau) {

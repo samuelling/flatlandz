@@ -173,7 +173,7 @@ const hoverer = (f, G, dt, ux, uy, d) => { const r = clamp((d - 15) * 0.6, -4, 4
 // ================================================================ Strangers
 // Four stout ones that stand about, one that will not keep still, one very thin. Each of them is a stranger to the others,
 // and there is no such thing on the page as an elephant.
-const STRIDE = 4.6, HIP = 8.75, L1 = 4.6, L2 = 4.35, STANCE = 0.68;
+const STRIDE = 5.6, HIP = 8.75, L1 = 4.6, L2 = 4.35, STANCE = 0.68;
 const LEGS = [[-1, -4.5, 0], [-1, 3.9, 0.25], [1, -4.5, 0.5], [1, 3.9, 0.75]];       // which side, how far forward, when: the order an elephant walks in
 export const HERD = { LEGS, HIP };
 
@@ -216,7 +216,7 @@ export class Strangers {
   after(G, dt) {
     const db = clamp(G.bar - this.bar, 0, 0.06); this.bar = G.bar; const H = G.P.p[2], z = lerp(H, G.level, G.a[2]);
     for (const B of this.herd) {
-      const v = B.go * (B.care > 0 ? 1 : 0); B.w = (B.w ?? 1) + (v - (B.w ?? 1)) * damp(1.5, dt); B.ph += db * B.w; B.t += dt; B.x += Math.sin(B.psi) * STRIDE * B.s * db * B.w; B.y += Math.cos(B.psi) * STRIDE * B.s * db * B.w; B.trunkUp += ((B.call > 0 ? 1 : 0) - B.trunkUp) * damp(2.2, dt); if (B.call > 0) B.call -= dt;
+      const v = B.go * (B.care > 0 ? 1 : 0); B.w = (B.w ?? 1) + (v - (B.w ?? 1)) * damp(1.5, dt); B.ph += (db * B.w * 0.5) / B.s; B.t += dt; B.x += Math.sin(B.psi) * STRIDE * 0.5 * db * B.w; B.y += Math.cos(B.psi) * STRIDE * 0.5 * db * B.w;     // four footfalls to two bars, on the beat B.trunkUp += ((B.call > 0 ? 1 : 0) - B.trunkUp) * damp(2.2, dt); if (B.call > 0) B.call -= dt;
       B.solve();
       for (const g of B.legs) {
         const c = g.cut(z), f = g.f; g.vx = (c[0] - f.g[0]) / Math.max(dt, 1e-3); g.vy = (c[1] - f.g[1]) / Math.max(dt, 1e-3); f.g[0] = c[0]; f.g[1] = c[1]; f.hh = z; g.hurt = Math.max(0, g.hurt - dt * 2.2);
@@ -237,9 +237,117 @@ export class Strangers {
       if (this.known && !this.safe && f.seed < 0.86) { let bs = 1e9; for (const B of this.herd) if (B.care > 0) for (const l of B.legs) { const e = Math.hypot(l.f.g[0] - f.g[0], l.f.g[1] - f.g[1]) + 9 * ((f.seed * 7 + l.l[2] * 4) % 1); if (e < bs) { bs = e; g = l; g.b = B; } } }
       if (g) {
         const x = g.f.g[0] - f.g[0], y = g.f.g[1] - f.g[1], e = Math.hypot(x, y) || 1; m(f, G, dt, x / e, y / e, e);
-        if (e < (g.f.R + f.R) * 1.25 && f.cdS <= 0 && f.grow > 0.9) { f.cdS = 1.4; g.hurt = 1; g.b.care = Math.max(0, g.b.care - 1); f.vg[0] -= (x / e) * 16; f.vg[1] -= (y / e) * 16; G.ev('stab', { p: [f.p[0], f.p[1], G.level], s: g.b.s }); if (g.b.care <= 0) G.ev('refuse', { p: [g.b.x, g.b.y, 8] }); }
+        if (e < (g.f.R + f.R) * 1.25 && f.cdS <= 0 && f.grow > 0.9) { f.cdS = 2; g.hurt = 1; g.b.care = Math.max(0, g.b.care - 1); f.vg[0] -= (x / e) * 16; f.vg[1] -= (y / e) * 16; G.ev('stab', { p: [f.p[0], f.p[1], G.level], s: g.b.s }); if (g.b.care <= 0) G.ev('refuse', { p: [g.b.x, g.b.y, 8] }); }
       } else m(f, G, dt, ux, uy, d);
       f.hh = G.level;
     };
   }
 }
+
+// ================================================================ The Thread
+// Cantor found as many points in a line as in a page, and wrote that he saw it and did not believe it. This is how it is
+// done: a line that turns often enough goes everywhere. Sixty-four cells on one closed thread (Moore's, after Hilbert's);
+// between the strands stand hedges, and on the line you would never know there was a corner in it.
+export const CELL = 9.2, HALF = CELL * 4; const ARC = Math.PI / 4 * CELL, HEDGE = 0.75;
+const MOORE = (() => {
+  let s = 'LFL+F+LFL'; for (let i = 0; i < 2; i++) s = s.replace(/[LR]/g, (c) => (c === 'L' ? '-RF+LFL+FR-' : '+LF-RFR-FL+'));
+  let x = 0, y = 0, d = 0; const D = [[0, 1], [1, 0], [0, -1], [-1, 0]], P = [[0, 0]]; for (const c of s) { if (c === 'F') { x += D[d][0]; y += D[d][1]; P.push([x, y]); } else if (c === '+') d = (d + 1) & 3; else if (c === '-') d = (d + 3) & 3; }
+  const mx = Math.min(...P.map((p) => p[0])), my = Math.min(...P.map((p) => p[1])), Q = P.map((p) => [p[0] - mx, p[1] - my]), n = Q.length, at = new Int16Array(64).fill(-1); Q.forEach((p, i) => { at[p[1] * 8 + p[0]] = i; });
+  const cells = Q.map((p, i) => { const a = Q[(i + n - 1) % n], b = Q[(i + 1) % n], u = [p[0] - a[0], p[1] - a[1]], v = [b[0] - p[0], b[1] - p[1]], t = u[1] * v[0] - u[0] * v[1]; return { i, g: p, c: [(p[0] - 3.5) * CELL, (p[1] - 3.5) * CELL], u, v, t, len: t ? ARC : CELL, s: 0, h: 0, wall: [] }; });
+  let q = 0, h = Math.atan2(cells[0].u[0], cells[0].u[1]); for (const c of cells) { c.s = q; c.h = h; q += c.len; h += (c.t * Math.PI) / 2; }
+  // a wall wherever the cell next door is not the next one along
+  for (const c of cells) [[0, 1], [1, 0], [0, -1], [-1, 0]].forEach(([dx, dy], k) => { const X = c.g[0] + dx, Y = c.g[1] + dy, j = X < 0 || Y < 0 || X > 7 || Y > 7 ? -1 : at[Y * 8 + X]; c.wall[k] = j < 0 || ((j - c.i + n) % n !== 1 && (c.i - j + n) % n !== 1); c[k] = j; });
+  return { cells, at, S: q, n };
+})();
+export const cellOf = (i) => MOORE.cells[i];
+export const HEDGES = (() => { const o = []; for (const c of MOORE.cells) c.wall.forEach((w, k) => { if (w && (k < 2 || c[k] < 0)) { const d = [[0, 1], [1, 0], [0, -1], [-1, 0]][k]; o.push([c.c[0] + (d[0] * CELL) / 2, c.c[1] + (d[1] * CELL) / 2, k & 1 ? Math.PI / 2 : 0]); } }); return o; })();
+const cellAt = (x, y) => MOORE.cells[MOORE.at[clamp(Math.floor((y + HALF) / CELL), 0, 7) * 8 + clamp(Math.floor((x + HALF) / CELL), 0, 7)]];
+// where a place is along the thread, and how far to the right of it; c may be a cell it is not in, but only next to
+export function along(x, y, c = cellAt(x, y)) {
+  const [ux, uy] = c.u, X = x - c.c[0], Y = y - c.c[1]; if (!c.t) return [c.s + CELL / 2 + X * ux + Y * uy, X * uy - Y * ux];
+  const rx = uy * c.t, ry = -ux * c.t, vx = X + (ux * CELL) / 2 - (rx * CELL) / 2, vy = Y + (uy * CELL) / 2 - (ry * CELL) / 2, th = Math.atan2(vx * ux + vy * uy, -(vx * rx + vy * ry)); return [c.s + th * CELL / 2, c.t * (CELL / 2 - Math.hypot(vx, vy))];
+}
+const wrapS = (s) => ((s % MOORE.S) + MOORE.S) % MOORE.S, near = (d) => { d = wrapS(d); return d > MOORE.S / 2 ? d - MOORE.S : d; };
+export function place(s, q = 0) {
+  s = wrapS(s); let lo = 0, hi = MOORE.n - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (MOORE.cells[m].s <= s) lo = m; else hi = m - 1; }
+  const c = MOORE.cells[lo], a = s - c.s, [ux, uy] = c.u; if (!c.t) { const b = a - CELL / 2; return [c.c[0] + ux * b + uy * q, c.c[1] + uy * b - ux * q, c.h, c]; }
+  const rx = uy * c.t, ry = -ux * c.t, th = a / (CELL / 2), r = CELL / 2 - q * c.t, kx = c.c[0] - (ux * CELL) / 2 + (rx * CELL) / 2, ky = c.c[1] - (uy * CELL) / 2 + (ry * CELL) / 2; return [kx - rx * r * Math.cos(th) + ux * r * Math.sin(th), ky - ry * r * Math.cos(th) + uy * r * Math.sin(th), c.h + c.t * th, c];
+}
+
+export class Thread {
+  constructor(G) { this.kind = 'thread'; this.S = MOORE.S; const p = G.P.p; [this.s, this.q] = along(p[0], p[1]); this.sg = 1; this.known = 0; this.queues = []; this.king = null; this.hop = 0; this.side = 0; this.k = 0; this.vs = 0; this.relic = 0; this.fold(G); }
+  // how far folded: 0 is a straight line, 1 is the page
+  fold(G) { this.k = smooth(1.02, 1.98, G.vd); return this.k; }
+  line(G) { return G.a[1] < 0.5; }
+  hides(G) { return G.vd < 1.94; }
+  see(G) { if (!this.known) { this.known = 1; G.ev('insight', { p: G.P.p.slice() }); } }
+  u(s) { return this.sg * near(s - this.s); }                               // how far up the line from you
+
+  // ---------------------------------------------------------------- you
+  steer(G, sx, sy, dt) {
+    const p = G.P.p, v = G.P.v; if (G.a[2] > 0.5) { [this.s, this.q] = along(clamp(p[0], -HALF + 0.1, HALF - 0.1), clamp(p[1], -HALF + 0.1, HALF - 0.1)); return false; }
+    if (!this.line(G)) {
+      p[0] += v[0] * dt; p[1] += v[1] * dt; const l = HALF - HEDGE - 0.7; p[0] = clamp(p[0], -l, l); p[1] = clamp(p[1], -l, l);
+      const c = this.cell && G.P.dash <= 0 ? this.cell : cellAt(p[0], p[1]), m = CELL / 2 - HEDGE - 0.62, X = p[0] - c.c[0], Y = p[1] - c.c[1];
+      if (c.wall[0] && Y > m && Math.abs(X) < CELL * 0.7) p[1] = c.c[1] + m; if (c.wall[2] && Y < -m && Math.abs(X) < CELL * 0.7) p[1] = c.c[1] - m; if (c.wall[1] && X > m && Math.abs(Y) < CELL * 0.7) p[0] = c.c[0] + m; if (c.wall[3] && X < -m && Math.abs(Y) < CELL * 0.7) p[0] = c.c[0] - m;
+      this.cell = cellAt(p[0], p[1]); [this.s, this.q] = along(p[0], p[1]); const h = place(this.s)[2]; this.sg = Math.cos(h - G.psi) >= 0 ? 1 : -1; this.vs = 0; return true;
+    }
+    const dashing = G.P.dash > 0; this.vs += (sy * SPEED_ * (dashing ? 1 : 1.15) - this.vs) * damp(dashing ? 26 : 9, dt); this.s = wrapS(this.s + this.sg * this.vs * dt); this.q *= Math.exp(-5 * dt); void sx;
+    const w = place(this.s, this.q), H = w[2] + (this.sg < 0 ? Math.PI : 0); v[0] = Math.sin(H) * this.vs; v[1] = Math.cos(H) * this.vs; this.hop = Math.max(0, this.hop - dt / 0.28);
+    p[0] = w[0]; p[1] = w[1]; this.cell = w[3]; G.P.head = this.fwd !== false ? H : H + Math.PI; return true;
+  }
+  // Nobody on a line can step aside. But you have seen where it goes, and what is on the other side of the hedge.
+  tap(G, inp) {
+    if (!this.known || !this.line(G) || this.hop > 0) return false; const w = place(this.s, 0), H = w[2] + (this.sg < 0 ? Math.PI : 0), best = [];
+    for (const z of inp.mx < -0.3 ? [-1, 1] : [1, -1]) { const x = w[0] + Math.cos(H) * CELL * z, y = w[1] - Math.sin(H) * CELL * z; if (Math.abs(x) > HALF || Math.abs(y) > HALF) continue; const c = cellAt(x, y), a = along(x, y, c); let bad = 0; if (this.king && Math.abs(near(a[0] - this.king.mid)) < this.king.len / 2 + 5) bad = 50; if (Math.abs(near(a[0] - this.s)) < CELL * 1.2) bad += 30; best.push([bad + (Math.abs(inp.mx) > 0.3 && Math.sign(inp.mx) !== z ? 8 : 0), z, x, y, a]); }
+    if (!best.length) return false; best.sort((p, q) => p[0] - q[0]); const [, z, , , a] = best[0], h2 = place(a[0])[2], from = this.s;
+    this.sg = Math.cos(h2 - H) >= 0 ? 1 : -1; this.s = a[0]; this.q = 0; this.side = z; this.hop = 1; G.P.inv = Math.max(G.P.inv, 0.45); G.P.dashCd = 0.25; G.ev('across', { p: G.P.p.slice(), n: Math.round(Math.abs(near(this.s - from)) / CELL) }); G.ev('dash'); return true;
+  }
+
+  // ---------------------------------------------------------------- them
+  // One behind another, for ever, and the one in front was always in front.
+  queue(G, at, n, dir, o = {}) {
+    const Q = { head: wrapS(this.s + this.sg * at), dir: dir * this.sg, v: o.v || 7, gap: o.gap || 3.1, all: [] }; this.queues.push(Q);
+    for (let i = 0; i < n; i++) { const sides = o.n || (i % 8 === 0 ? 4 : 3), f = G.spawn('poly', { at: [0, 0], h: G.level, n: sides, fixed: true, enter: 0.3, delay: 0, hp: o.hp || (sides > 3 ? 5 : 2.6), R: sides > 3 ? 1.35 : 1.12, mind: (g) => { const s = wrapS(Q.head - Q.dir * i * Q.gap), w = place(s, g.lat * G.a[1]); g.ts = s; g.g[0] = w[0]; g.g[1] = w[1]; g.dirH = w[2] + (Q.dir < 0 ? Math.PI : 0); g.hh = G.level; return false; } }); f.loose = true; f.lat = (f.seed - 0.5) * 3.4; f.tame = 'q'; f.ts = 0; Q.all.push(f); }
+    return Q;
+  }
+  crown(G, at, o = {}) {
+    const f = G.spawn('limb', { at: [0, 0], h: G.level, fixed: true, enter: 0.01, hp: o.hp || 46, R: 2.1, wave: true }), K = (this.king = { f, dir: -this.sg, v: o.v || 10, len: 36, mid: wrapS(this.s + this.sg * (at + 18)) }); f.loose = true; f.king = K; f.T = { ...f.T, label: 'the King of Lineland', score: 900 }; f.hpMax = f.hp; f.mind = () => false; return f;
+  }
+  foe(G, f) { if (f.type === 'poly' && f.dirH !== undefined) { f.q[0] = f.q[1] = 0; f.q[2] = Math.sin(-f.dirH / 2); f.q[3] = Math.cos(-f.dirH / 2); } }
+  present(G, f) { if (f.type === 'gate') return undefined; if (!this.line(G)) return f.type === 'limb' ? true : undefined; return f.ts !== undefined ? Math.abs(near(f.ts - this.s)) < 70 : f.king ? true : undefined; }
+  pick(G) {
+    if (G.a[2] > 0.5) return undefined;
+    if (!this.line(G)) {                                                    // on the page: whoever can be seen from here, hedges and all
+      let b = null, bs = 1e9; const P = G.P.p; for (const f of G.foes) { if (f.dead || !f.present || f.grow < 0.4 || f.type === 'gate' || (f.king && f.walled)) continue; const x = f.p[0] - P[0], y = f.p[1] - P[1], d = Math.hypot(x, y); if (d > 40) continue; let k = d; const n = Math.ceil(d / 1.5); for (let i = 1; i < n; i++) if (this.stops(G, P[0] + (x * i) / n, P[1] + (y * i) / n, 4)) { k += 60; break; } if (k < bs) { bs = k; b = f; } } return b;
+    }
+    let b = null, bs = 58;
+    for (const f of G.foes) { if (f.dead || f.t < 0 || f.grow < 0.4 || f.type === 'gate') continue; const d = f.king ? Math.abs(this.u(f.ts)) + (f.walled ? 30 : -8) : f.ts === undefined ? 99 : Math.abs(near(f.ts - this.s)); if (d < bs) { bs = d; b = f; } } return b;
+  }
+  fireline(G, f, dmg) {
+    if (!this.line(G)) return false; const d = Math.sign(near(f.ts - this.s)) || 1; this.fwd = d === this.sg;
+    for (const o of [0, 1.1]) G.shots.push({ x: G.P.p[0], y: G.P.p[1], h: G.P.p[2], vx: 0, vy: 1, vh: 0, life: 0.85, dmg, pierce: 99, hit: [], home: 0, s: this.s + d * (1 + o), d, x0: 0, y0: 0, h0: 0, t0: 0 }); return true;
+  }
+  shots(G, dt) {
+    if (!this.line(G)) { for (const s of G.shots) if (s.s !== undefined) s.life = 0; return false; }
+    for (const s of G.shots) {
+      s.life -= dt; if (s.s === undefined) { s.life = 0; continue; } const a = s.s; s.s += s.d * 88 * dt; const w = place(s.s), H = w[2] + (s.d < 0 ? Math.PI : 0); s.x = w[0]; s.y = w[1]; s.vx = Math.sin(H) * 88; s.vy = Math.cos(H) * 88;
+      for (const f of G.foes) { if (f.dead || f.ts === undefined || s.hit.includes(f.id) || f.grow < 0.3) continue; const e = near(f.ts - a) * s.d; if (e < -f.R || e > 88 * dt + f.R) continue; if (f.king && f.walled) { s.life = 0; f.ping = 1; G.ev('ping', { p: [s.x, s.y, s.h, 0], f, d: [0, 0] }); break; } s.hit.push(f.id); G.wound(f, s.dmg, [f.p[0], f.p[1], f.p[2], 0], null); if (f.king) { s.life = 0; break; } }
+    }
+    return true;
+  }
+  stops(G, x, y, h) { if (h > 6 || Math.abs(x) > HALF || Math.abs(y) > HALF) return false; const c = cellAt(x, y), X = x - c.c[0], Y = y - c.c[1], m = CELL / 2 - HEDGE; return (c.wall[0] && Y > m) || (c.wall[2] && Y < -m) || (c.wall[1] && X > m) || (c.wall[3] && X < -m); }
+  after(G, dt) {
+    this.fold(G); const go = 1;
+    for (const Q of this.queues) Q.head = wrapS(Q.head + Q.dir * Q.v * dt * go); this.queues = this.queues.filter((Q) => Q.all.some((f) => !f.dead && !f.gone));
+    const K = this.king; if (K) {
+      if (K.f.dead || K.f.gone) { this.king = null; return; } K.mid = wrapS(K.mid + K.dir * K.v * dt); const e = near(this.s - K.mid) * K.dir, half = K.len / 2, back = e < 0; K.f.walled = !back; K.f.ts = wrapS(K.mid + K.dir * (back ? -half : half)); const w = place(K.f.ts); K.f.g[0] = K.f.p[0] = w[0]; K.f.g[1] = K.f.p[1] = w[1];
+      if (G.a[2] < 0.5 && Math.abs(e) < half + 0.8 && G.P.alive && this.hop <= 0 && Math.abs(this.q) < 3) { G.hurt('king', K.f); }
+      // he cannot turn round; there is no room. He goes on until he comes up behind you
+      for (const f of G.foes) if (f.type === 'poly' && f.ts !== undefined && !f.dead && Math.abs(near(f.ts - K.mid)) < half) { f.hp = 0; G.kill(f, f.p); }
+    }
+  }
+  strip(G) { if (this.k > 0.25) return []; const o = []; for (const f of G.foes) if (!f.dead && f.ts !== undefined && f.grow > 0.3) { const u = this.u(f.ts); if (f.king) { const m = this.u(this.king.mid), h = this.king.len / 2; o.push([m - h, m + h, 0.85]); } else if (Math.abs(u) < 60) o.push([u - f.R * 0.9, u + f.R * 0.9, f.n > 3 ? 0.8 : 0.42]); } return o; }
+  end() { this.queues = []; }
+}
+const SPEED_ = 15.5;
