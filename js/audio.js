@@ -5,7 +5,7 @@
 import { clamp, lerp, smooth, rng } from './core.js';
 
 const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
-const AT = 'assets/sound/', LOUD = 0.74;
+const AT = 'assets/sound/', LOUD = 0.68;
 const PARTS = { piano: 32000, wood: 32000, strings: 32000, pulse: 24000, lead: 32000, choir: 24000, glass: 24000 };
 
 export class Sound {

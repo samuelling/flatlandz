@@ -186,7 +186,7 @@ export const OTHER = [
     G.reach = [2, 3]; L.floor = 130; G.foldTo(3, 2.2); yield () => G.vd > 2.7;
     L.see(G); d.say('There is only one of him.', 4); yield d.bars(2); d.say('Up through the page, and back, and up. On the way back his fire comes home to him.', 5); L.want = 9; yield hit(130, 1, 4);
     // and further out than anyone has been
-    G.reach = [2, 5]; L.floor = 24; G.foldTo(5, 3); d.say('Shall we linger on the threshold of the Fifth?', 3.4); yield () => G.vd > 4.6;
+    G.reach = [2, 5]; L.floor = 24; G.foldTo(5, 3); d.say('\u201cShall we linger on the threshold of the Fifth, and not enter therein?\u201d', 3.6); yield () => G.vd > 4.6;
     G.ev('insight', { p: G.P.p.slice() }); d.say('The fifth way is perhaps. Here is one of you for everything you might have done.', 5.5); yield hit(24, 3, 8);
     // and down, and down
     L.sides = Math.min(L.sides, 24); L.fires = false; L.floor = 3; L.rate = 0.3; L.drop(); G.ev('fall'); G.bolts.length = 0; G.foldTo(2, 2.6); d.say('He is losing his sides.', 4); yield d.bars(1); G.reach = [2, 3];

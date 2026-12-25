@@ -18,7 +18,7 @@ const store = { get() { try { return JSON.parse(localStorage.getItem('flatlandz'
 const input = new Input($('stage')), ui = new UI(input), sound = new Sound(), ov = new Overlay($('ov'));
 const phone = Q.has('phone') || Math.min(screen.width, screen.height) < 600;
 let painter, G, D, fx, state = 'title', last = 0, demo = 0, clip = 0, clipTo = 0, seen = store.get(), over = 0, plate0 = 0, pace = 1 / 60;
-sound.on = seen.sound !== false;
+sound.on = seen.sound !== false; ov.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ================================================================ sizes
 const probe = $('probe');
