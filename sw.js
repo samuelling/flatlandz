@@ -1,10 +1,10 @@
 // Lets the game start with no signal. The network always wins when there is one, so a new
 // version is never hidden behind an old copy.
-const CACHE = 'flatlandz-4';
+const CACHE = 'flatlandz-5';
 const FILES = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest', 'vendor/three.min.js',
-  'js/main.js', 'js/core.js', 'js/land.js', 'js/sim.js', 'js/minds.js', 'js/script.js', 'js/slice.js', 'js/input.js', 'js/ui.js', 'js/audio.js', 'js/app.js',
-  'js/view/assets.js', 'js/view/fx.js', 'js/view/glsl.js', 'js/view/painter.js', 'js/view/overlay.js',
-  'assets/models.json', 'assets/models.bin', 'assets/brush.webp', 'assets/icon.svg', 'assets/icon-180.png',
+  'js/main.js', 'js/core.js', 'js/land.js', 'js/sim.js', 'js/minds.js', 'js/laws.js', 'js/other.js', 'js/script.js', 'js/slice.js', 'js/input.js', 'js/ui.js', 'js/audio.js', 'js/app.js',
+  'js/view/assets.js', 'js/view/fx.js', 'js/view/glsl.js', 'js/view/painter.js', 'js/view/overlay.js', 'js/view/odd.js',
+  'assets/models.json', 'assets/models.bin', 'assets/herd.json', 'assets/herd.bin', 'assets/brush.webp', 'assets/icon.svg', 'assets/icon-180.png',
   'assets/sound/a-choir.mp3', 'assets/sound/a-glass.mp3', 'assets/sound/a-lead.mp3', 'assets/sound/a-piano.mp3', 'assets/sound/a-pulse.mp3', 'assets/sound/a-strings.mp3', 'assets/sound/a-wood.mp3', 'assets/sound/b-choir.mp3', 'assets/sound/b-glass.mp3', 'assets/sound/b-lead.mp3', 'assets/sound/b-piano.mp3', 'assets/sound/b-pulse.mp3', 'assets/sound/b-strings.mp3', 'assets/sound/b-wood.mp3', 'assets/sound/d-choir.mp3', 'assets/sound/d-glass.mp3', 'assets/sound/d-lead.mp3', 'assets/sound/d-piano.mp3', 'assets/sound/d-pulse.mp3', 'assets/sound/d-strings.mp3', 'assets/sound/d-wood.mp3', 'assets/sound/hall.mp3', 'assets/sound/kit.mp3', 'assets/sound/score.json',
   'assets/fonts/et-book-roman-old-style-figures.woff', 'assets/fonts/et-book-display-italic-old-style-figures.woff', 'assets/fonts/et-book-semi-bold-old-style-figures.woff'];
 

@@ -429,6 +429,7 @@ vec3 facet(vec3 p, out vec3 n) {
 // rank has its colours: iron for the rank and file, ochre for tradesmen, then crimson, violet, and the pale gold of those who say they have no corners
 vec3 rank(float n, float rim) {
   if (n > 99.0) return vec3(0.86, 0.22, 0.13);                              // you
+  if (n > 69.0) return vec3(0.46, 0.42, 0.48);                              // a trunk, or a tail
   vec3 a = n < 3.5 ? vec3(0.20, 0.30, 0.42) : n < 4.5 ? vec3(0.62, 0.42, 0.16) : n < 5.5 ? vec3(0.62, 0.17, 0.14) : n < 7.5 ? vec3(0.46, 0.10, 0.30) : n < 13.0 ? vec3(0.34, 0.12, 0.46) : vec3(0.86, 0.74, 0.50);
   return mix(a, n < 13.0 ? vec3(0.97, 0.88, 0.68) : vec3(0.52, 0.30, 0.14), rim);
 }

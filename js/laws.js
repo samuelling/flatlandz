@@ -169,3 +169,77 @@ export class Families {
 }
 const chaser = (v0) => (f, G, dt, ux, uy, d) => { const w = 0.8 * Math.sin(f.t * (1.2 + f.seed) + f.ph[0]) * smooth(3, 15, d), c = Math.cos(w), z = Math.sin(w), v = v0 * (0.88 + 0.24 * f.seed); f.u[0] = (ux * c - uy * z) * v; f.u[1] = (ux * z + uy * c) * v; f.k = 2.4; };
 const hoverer = (f, G, dt, ux, uy, d) => { const r = clamp((d - 15) * 0.6, -4, 4), t = 2.4 * f.sgn; f.hh = G.level; f.u[0] = ux * r - uy * t; f.u[1] = uy * r + ux * t; f.k = 1.6; };
+
+// ================================================================ Strangers
+// Four stout ones that stand about, one that will not keep still, one very thin. Each of them is a stranger to the others,
+// and there is no such thing on the page as an elephant.
+const STRIDE = 4.6, HIP = 8.75, L1 = 4.6, L2 = 4.35, STANCE = 0.68;
+const LEGS = [[-1, -4.5, 0], [-1, 3.9, 0.25], [1, -4.5, 0.5], [1, 3.9, 0.75]];       // which side, how far forward, when: the order an elephant walks in
+export const HERD = { LEGS, HIP };
+
+export class Beast {
+  constructor(x, y, psi, s, o = {}) { this.x = x; this.y = y; this.psi = psi; this.s = s; this.ph = o.ph || 0; this.name = o.name || 'an elephant'; this.care = this.careMax = o.care || 40; this.go = 1; this.trunkUp = 0; this.t = 0; this.legs = LEGS.map((l) => ({ l, hurt: 0, down: true })); this.trunk = []; this.tail = []; this.limbs = []; this.z0 = 0; this.land = o.land || null; this.solve(); }
+  // where every joint is
+  solve() {
+    const { s, psi } = this, fx = Math.sin(psi), fy = Math.cos(psi), rx = fy, ry = -fx, P = (r, f, z) => [this.x + (rx * r + fx * f) * s, this.y + (ry * r + fy * f) * s, this.z0 + z * s], bob = 0.16 * Math.sin(this.ph * 2 * TAU) * this.go; this.f = [fx, fy]; this.r = [rx, ry]; this.bob = bob; this.at = P;
+    // she wades where it is wet and climbs where it is not
+    const G = this.land, gr = (x, y) => (G ? Math.max(-1.3, G.ground(x, y, 0)) : 0); if (G) { const a = P(0, 3.9, 0), b = P(0, -4.5, 0), z = Math.min(gr(a[0], a[1]), gr(b[0], b[1])) + 0.15; this.z0 += (z - this.z0) * 0.05; }
+    for (const g of this.legs) {
+      const [sd, fw, o] = g.l, c = (((this.ph + o) % 1) + 1) % 1, R = (STRIDE * STANCE) / 2, sw = (c - STANCE) / (1 - STANCE), a = c < STANCE ? lerp(R, -R, c / STANCE) : lerp(-R, R, smooth(0, 1, sw)), lift = c < STANCE ? 0 : 1.5 * Math.sin(Math.PI * sw);
+      const ft = P(sd * 1.95, fw + a, 0), h = HIP + bob, tz = lift + clamp((gr(ft[0], ft[1]) - this.z0) / s, -0.1, 1.6), dz = tz - h, d = Math.min(L1 + L2 - 0.02, Math.hypot(a, dz)), al = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1)), be = Math.atan2(a, -dz), t1 = be + al, kx = L1 * Math.sin(t1), kz = h - L1 * Math.cos(t1), t2 = Math.atan2(a - kx, kz - tz);
+      g.c = c; g.t1 = t1; g.t2 = t2; g.hip = P(sd * 1.95, fw, h); g.knee = P(sd * 1.95, fw + kx, kz); g.foot = P(sd * 1.95, fw + a, tz); g.up = lift; g.swing = c >= STANCE;
+      g.cut = (z) => { const A = z > g.knee[2] ? g.hip : g.knee, B = z > g.knee[2] ? g.knee : g.foot, k = clamp((A[2] - z) / (A[2] - B[2] || 1), 0, 1.4); return [lerp(A[0], B[0], k), lerp(A[1], B[1], k)]; };
+    }
+    const T = this.t, up = this.trunkUp, pitch = 0.05 * Math.sin(this.ph * TAU) + 0.03 * Math.sin(T * 0.7) + 0.22 * up, turn = 0.10 * Math.sin(T * 0.43 + this.s * 5); this.pitch = pitch; this.turn = turn;
+    this.neck = P(0, 6.7, 12.9 + bob); const hp = (r, f, z) => { const y = f * Math.cos(pitch) - z * Math.sin(pitch), q = f * Math.sin(pitch) + z * Math.cos(pitch), c = Math.cos(turn), n = Math.sin(turn); return P(r * c + y * n, 6.7 + y * c - r * n, 12.9 + bob + q); }; this.hp = hp;
+    // the trunk hangs, and swings, and now and then goes up
+    let r = 0, f = 4.35, z = -1.6, g = 0.62 + 1.2 * up; const tr = (this.trunk = [hp(r, f, z)]);
+    for (let i = 0; i < 9; i++) { const k = i / 8, sway = (0.20 + 0.16 * k) * Math.sin(T * 1.05 - i * 0.42 + this.s) * (1 - 0.5 * up), a = lerp(g, 0.10 + 0.34 * Math.sin(T * 0.62 - i * 0.3), smooth(0, 0.5, k) * (1 - up)) + up * (0.35 + 1.55 * k); f += 1.18 * Math.sin(a); z -= 1.18 * Math.cos(a); r += 1.18 * sway; tr.push(hp(r, f, z)); }
+    const ta = (this.tail = [P(0, -6.5, 12.1 + bob)]); let x = 0, y = -6.5, h = 12.1 + bob; for (let i = 0; i < 5; i++) { x += 0.45 * Math.sin(T * 1.7 - i * 0.5) * (0.3 + 0.2 * i); y -= 0.55 * (1 - i / 5); h -= 1.5; ta.push(P(x, y, h)); }
+  }
+}
+const across = (pts, z) => { for (let i = 1; i < pts.length; i++) if ((pts[i - 1][2] - z) * (pts[i][2] - z) <= 0) { const k = (z - pts[i - 1][2]) / (pts[i][2] - pts[i - 1][2] || 1); return [lerp(pts[i - 1][0], pts[i][0], k), lerp(pts[i - 1][1], pts[i][1], k), i]; } return null; };
+
+export class Strangers {
+  constructor(G) { this.kind = 'strangers'; this.herd = []; this.known = 0; this.safe = false; this.bar = G.bar; this.crushed = 0; }
+  bring(G, x, y, psi, s, o) {
+    const B = new Beast(x, y, psi, s, { ...o, land: G.land }); for (let i = 0; i < 90; i++) B.solve(); this.herd.push(B);
+    const mk = (R) => { const f = G.spawn('limb', { at: [x, y], h: G.level, abs: true, outside: true, fixed: true, wave: false, enter: 0.01, R }); f.beast = B; f.walled = true; B.limbs.push(f); return f; };
+    for (const g of B.legs) { g.f = mk(1.36 * s); g.f.leg = g; } B.nose = mk(0.72 * s); B.wisp = mk(0.4 * s); return B;
+  }
+  end(G) { for (const B of this.herd) for (const f of B.limbs) f.gone = true; void G; }
+  see(G) { if (!this.known) { this.known = 1; G.ev('insight', { p: G.P.p.slice() }); } }
+  spares(G, f) { return !!this.known && f.type === 'limb'; }
+  deaf(G, f) { return f.type === 'limb'; }
+  hurt(G, why) { return why === 'limb'; }
+  look(G, want) { const B = this.herd[0]; if (!this.gaze || !B) return want; const p = G.P.p, e = wrap(Math.atan2(B.x - p[0], B.y - p[1]) - G.psi); return clamp(e * 1.6, -1.5, 1.5); }
+  after(G, dt) {
+    const db = clamp(G.bar - this.bar, 0, 0.06); this.bar = G.bar; const H = G.P.p[2], z = lerp(H, G.level, G.a[2]);
+    for (const B of this.herd) {
+      const v = B.go * (B.care > 0 ? 1 : 0); B.w = (B.w ?? 1) + (v - (B.w ?? 1)) * damp(1.5, dt); B.ph += db * B.w; B.t += dt; B.x += Math.sin(B.psi) * STRIDE * B.s * db * B.w; B.y += Math.cos(B.psi) * STRIDE * B.s * db * B.w; B.trunkUp += ((B.call > 0 ? 1 : 0) - B.trunkUp) * damp(2.2, dt); if (B.call > 0) B.call -= dt;
+      B.solve();
+      for (const g of B.legs) {
+        const c = g.cut(z), f = g.f; g.vx = (c[0] - f.g[0]) / Math.max(dt, 1e-3); g.vy = (c[1] - f.g[1]) / Math.max(dt, 1e-3); f.g[0] = c[0]; f.g[1] = c[1]; f.hh = z; g.hurt = Math.max(0, g.hurt - dt * 2.2);
+        if (g.swing !== g.was) { if (!g.swing && g.was !== undefined && B.w > 0.3) { G.ev('step', { p: g.foot, s: B.s }); this.stamp(G, g.foot, 2.3 * B.s); } g.was = g.swing; }
+      }
+      for (const [f, pts] of [[B.nose, B.trunk], [B.wisp, B.tail]]) { const c = across(pts, z); f.away = !c; if (c) { f.g[0] = c[0]; f.g[1] = c[1]; } f.hh = c ? z : -50; }
+    }
+  }
+  // she does not know they are there, either
+  stamp(G, p, r) { for (const f of G.foes) if (f.type === 'poly' && !f.dead && f.t > 0 && Math.hypot(f.p[0] - p[0], f.p[1] - p[1]) < r + f.R * 0.6) { this.crushed++; f.hp = 0; G.kill(f, f.p); } }
+  // on the page you can only go round her
+  solid(G, out) { if (G.a[2] > 0.5) return; const p = G.P.p; for (const B of this.herd) for (const f of B.limbs) { if (f.away) continue; const x = p[0] - f.g[0], y = p[1] - f.g[1], d = Math.hypot(x, y) || 1, r = f.R + 0.6; if (d < r) out(x / d, y / d, r - d); } }
+  // Until you have seen her they are after you. Then they are after her, one foot at a time, and it is you who cannot leave them to it.
+  folk(o = {}) {
+    const m = chaser(o.v || 7.5);
+    return (f, G, dt, ux, uy, d) => {
+      f.cdS = (f.cdS || 0) - dt; let g = null;
+      if (this.known && !this.safe && f.seed < 0.86) { let bs = 1e9; for (const B of this.herd) if (B.care > 0) for (const l of B.legs) { const e = Math.hypot(l.f.g[0] - f.g[0], l.f.g[1] - f.g[1]) + 9 * ((f.seed * 7 + l.l[2] * 4) % 1); if (e < bs) { bs = e; g = l; g.b = B; } } }
+      if (g) {
+        const x = g.f.g[0] - f.g[0], y = g.f.g[1] - f.g[1], e = Math.hypot(x, y) || 1; m(f, G, dt, x / e, y / e, e);
+        if (e < (g.f.R + f.R) * 1.25 && f.cdS <= 0 && f.grow > 0.9) { f.cdS = 1.4; g.hurt = 1; g.b.care = Math.max(0, g.b.care - 1); f.vg[0] -= (x / e) * 16; f.vg[1] -= (y / e) * 16; G.ev('stab', { p: [f.p[0], f.p[1], G.level], s: g.b.s }); if (g.b.care <= 0) G.ev('refuse', { p: [g.b.x, g.b.y, 8] }); }
+      } else m(f, G, dt, ux, uy, d);
+      f.hh = G.level;
+    };
+  }
+}

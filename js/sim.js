@@ -167,6 +167,7 @@ export class Sim {
 
   // Closed to you, in the slice you are in now?
   walled(f) {
+    if (f.walled) return true;
     if (f.type === 'keep') return this.a[2] < 0.35;
     if (f.type === 'shell') return f.sWall > 0.35;
     if (f.type === 'sponge') return f.solid <= 0.5;
@@ -424,7 +425,7 @@ export class Sim {
         const h = dt / 4;
         s.x += s.vx * h; s.y += s.vy * h; s.h += s.vh * h;
         for (const f of this.foes) {
-          if (f.dead || !f.present || f.type === 'gate' || (s.hit && s.hit.includes(f.id))) continue;
+          if (f.dead || !f.present || f.type === 'gate' || (f.type === 'limb' && law && law.known) || (s.hit && s.hit.includes(f.id))) continue;
           this.probe(f, s.x, s.y, s.h, p[3]);
           if (softD < 0.3) {
             if (law && law.deaf && law.deaf(this, f, s)) { s.life = 0; f.ping = 1; this.ev('ping', { p: [s.x, s.y, s.h, p[3]], f, d: [s.vx / sp, s.vy / sp] }); break; }

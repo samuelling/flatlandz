@@ -29,7 +29,7 @@ export class UI {
     $('offer').innerHTML = '<p>Fly into the one you want.</p>' + gates.map((f) => `<div><b>${f.tool.name}</b>${f.tool.text}</div>`).join('');
   }
   fin() { this.held = true; if (this.onFin) this.onFin(); }
-  bars() { const D = this.D; if (!D || !D.hearts) return null; D.hearts.label = D.hearts.length > 2 ? 'the last of it' : 'the Bulge'; return D.hearts; }
+  bars() { const D = this.D; if (!D || !D.hearts) return null; D.hearts.label = D.hearts.name || (D.hearts.length > 2 ? 'the last of it' : 'the Bulge'); return D.hearts; }
 
   show(k, secs) { this.t[k] = secs; ({ say: this.sayE, hint: this.hintE, card: this.card })[k].classList.add('on'); }
   hush(k) { this.t[k] = 0; ({ say: this.sayE, hint: this.hintE, card: this.card })[k].classList.remove('on'); }

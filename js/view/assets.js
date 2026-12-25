@@ -4,8 +4,8 @@ import { rng } from '../core.js';
 export const models = {};
 
 export async function loadModels(base = 'assets/') {
-  const [toc, buf] = await Promise.all([fetch(base + 'models.json').then((r) => r.json()), fetch(base + 'models.bin').then((r) => r.arrayBuffer())]);
-  return unpack(toc, buf);
+  const get = (n) => Promise.all([fetch(base + n + '.json').then((r) => r.json()), fetch(base + n + '.bin').then((r) => r.arrayBuffer())]), [a, b] = await Promise.all([get('models'), get('herd')]);
+  unpack(...b); return unpack(...a);
 }
 
 export function unpack(toc, buf) {

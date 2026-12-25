@@ -2,7 +2,7 @@
 // a pull up and out of it, and the same world again, which you cannot see the old way.
 import { clamp, lerp, smooth, TAU } from './core.js';
 import { chase, hover, post, dart } from './minds.js';
-import { Ranks, Families } from './laws.js';
+import { Ranks, Families, Strangers } from './laws.js';
 
 const PI = Math.PI;
 
@@ -38,6 +38,29 @@ export const OTHER = [
     G.reach = [1, 3];
     for (let i = 0; i < 7; i++) { d.rank([3, 4, 6, 3][i % 4], [10, 8, 5, 12][i % 4], { a: i * 2.1, fire: i % 4 === 2 ? { kind: 'fan', n: 5, beats: 4, sp: 12 } : i % 4 === 1 ? { kind: 'aim', beats: 4, sp: 12 } : null, guns: 2 }); yield d.bars(1); }
     yield d.any(d.clear(9), d.bars(3));
+  } },
+
+  { no: 'XII', name: 'Strangers', dim: 2, land: 'lawn', opts: { no: 5 }, law: (G) => new Strangers(G), *run(d) {
+    const G = d.G, L = G.law, she = L.bring(G, 1.5, -27, 0.02, 1, { name: 'an elephant', care: 44 }), calf = L.bring(G, 8, -37, 0.02, 0.66, { name: 'and her calf', ph: 0.4, care: 52 });
+    G.reach = [2, 2];
+    d.say('Strangers have been reported. Four stout ones, and one that will not keep still.', 5);
+    d.folk(3, 8, { a: 0.8 }); yield d.bars(1); d.folk(3, 9, { a: -1.9 }); yield d.bars(1);
+    d.folk(4, 6, { a: 2.4, guns: 2, fire: { kind: 'aim', beats: 4, sp: 12 } }); yield d.bars(1);
+    d.say('Nothing you have touches them.', 4); d.folk(3, 10, { a: 0.2 }); yield d.bars(2);
+    d.folk(5, 5, { a: -0.8, guns: 1, fire: { kind: 'aim', beats: 4, sp: 12 } }); d.folk(3, 7, { a: 2.8 }); yield d.bars(1);
+    // out
+    G.reach = [2, 3]; L.gaze = true; G.foldTo(3, 2.4); yield () => G.vd > 2.75;
+    she.call = 3.2; G.ev('trumpet', { p: [she.x, she.y, 12] }); L.see(G); L.at = 0; d.say('There is no one here but her.', 4.5); yield d.bars(2);
+    d.folk(3, 9, { a: 0.7 }); d.say('She has no idea about the page. It comes up to her knees.', 4.5); yield d.bars(2);
+    // and back
+    L.gaze = false; L.at = G.real + 1.6; G.foldTo(2, 1.7); d.folk(3, 8, { a: -1.2 }); yield d.bars(1);
+    d.hearts = [she, calf].map((b) => ({ get hp() { return b.care; }, hpMax: b.careMax, get dead() { return b.care <= 0; } })); d.hearts.name = 'how much more she will stand';
+    d.say('They still see strangers. Keep them off her feet.', 4.5); G.reach = [1, 3];
+    for (let i = 0; i < 9; i++) { d.folk([3, 3, 4, 3, 5][i % 5], [11, 9, 8, 13, 6][i % 5], { r: 27, a: i * 2.3 + 0.6, v: 8.5, guns: 2, fire: i % 5 === 2 || i % 5 === 4 ? { kind: 'aim', beats: 4, sp: 12 } : null }); yield d.bars(1); }
+    yield d.any(d.clear(7), d.bars(3)); L.safe = true; d.dismiss(); d.hearts = null;
+    G.foldTo(3, 1.8); yield () => G.vd > 2.6; const ok = [she, calf].filter((b) => b.care > 0).length;
+    if (ok) { she.call = 3; G.ev('trumpet', { p: [she.x, she.y, 12] }); G.score += 750 * ok; G.P.hp = Math.min(G.P.hpMax, G.P.hp + ok); G.ev('mend', { patch: true, p: G.P.p.slice() }); }
+    d.say(ok === 2 ? 'She was never on the page at all.' : ok ? 'She goes on. The other one has stopped.' : 'She has stopped. She will not go through here again.', 4.5); yield d.bars(2);
   } },
 
   { no: 'XIII', name: 'Upward, Not Northward', dim: 2, land: 'lawn', opts: { no: 2 }, law: (G) => new Families(G), *run(d) {

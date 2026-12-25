@@ -65,3 +65,39 @@ LAWS.families = {
     g.setLineDash([]);
   },
 };
+
+// ---------------------------------------------------------------- Strangers
+const _q = [0, 0, 0, 1], _r = [0, 0, 0, 1], _o = [0, 0, 0, 1], X = (a) => qAxis(1, 0, 0, a, _r);
+LAWS.strangers = {
+  bodies(L, G, P, add) {
+    for (const B of L.herd) {
+      const s = B.s, yaw = qAxis(0, 0, 1, -B.psi), up = B.at(0, 0, B.bob), T = P.body.twig, tone = L.known ? 1 : 0;
+      const part = (m, p, q, hurt = 0) => add(m, p[0], p[1], p[2], q, s, 1, hurt > 0.3 ? 1 : 0, 1.3, hurt * 0.8, s * 3, 0.2); void tone;
+      const flat = G.a[2] < 0.02, H = G.P.p[2];                      // the page only ever meets one length of a leg
+      for (const g of B.legs) { if (flat ? H > g.knee[2] : G.a[2] > 0.5 || G.level < g.hip[2] - 0.7) part('ele_thigh', g.hip, qMul(yaw, X(g.t1)), g.hurt); if (!flat || H <= g.knee[2]) part('ele_shin', g.knee, qMul(yaw, X(g.t2)), g.hurt); }
+      part('ele_body', up, yaw);
+      const head = qMul(yaw, qMul(qAxis(0, 0, 1, -B.turn, _o), X(B.pitch))); part('ele_head', B.neck, head);
+      const fl = 0.16 + 0.42 * Math.max(0, Math.sin(B.t * 1.25)) ** 2 + 0.5 * B.trunkUp;
+      part('ele_earR', B.hp(1.5, 0.5, 1.5), qMul(head, qAxis(0, 0, 1, -fl, _q))); part('ele_earL', B.hp(-1.5, 0.5, 1.5), qMul(head, qAxis(0, 0, 1, fl, _q)));
+      const tr = B.trunk; for (let i = 1; i < tr.length; i++) rod(T, tr[i - 1], tr[i], s * lerp(1.02, 0.42, (i - 1) / 9), s * lerp(1.02, 0.42, i / 9), 77, { style: 1 });
+      const ta = B.tail; for (let i = 1; i < ta.length; i++) rod(T, ta[i - 1], ta[i], s * 0.2, s * (i === ta.length - 1 ? 0.34 : 0.17), 77, { style: 1 });
+    }
+  },
+  marks(L, G, P, mark, H) {
+    for (const B of L.herd) for (const [pts, a, b] of [[B.trunk, 1.02, 0.42], [B.tail, 0.2, 0.2]]) for (let i = 1; i < pts.length; i++) { const A = pts[i - 1], C = pts[i]; if ((A[2] - H) * (C[2] - H) > 0) continue; const k = (H - A[2]) / (C[2] - A[2] || 1); mark(lerp(A[0], C[0], k), lerp(A[1], C[1], k), B.s * lerp(a, b, (i - 1 + k) / 9) * 1.04, 0, 1, 0, 1, 4); }
+  },
+  // after that there is an elephant on every page
+  over(L, G, O, P, u, tau) {
+    if (!L.known || tau > 0.3 || u < 0.5) return;
+    const g = O.g, page = tau < 0.03, al = (1 - smooth(0.05, 0.3, tau)) * L.known, H = G.P.p[2], line = (pts, w = 1.2, dash = [6, 4]) => { g.setLineDash(dash); g.lineWidth = w; g.beginPath(); let on = false; for (const p of pts) { const s = P.project(p[0], p[1], page ? H : p[2], page); if (!s) { on = false; continue; } if (on) g.lineTo(s[0], s[1]); else g.moveTo(s[0], s[1]); on = true; } g.stroke(); };
+    for (const B of L.herd) {
+      const ring = (fn, n = 28) => Array.from({ length: n + 1 }, (_, i) => fn((i / n) * TAU)); g.strokeStyle = css(mixc(INK, [141, 137, 126], 0.25), 0.78 * al);
+      line(ring((a) => { const c = Math.cos(a), z = Math.sin(a); return B.at(3.75 * z * (1 - 0.13 * c), 0.4 + 6.6 * c, 11); }, 40));
+      line(ring((a) => B.hp(2.1 * Math.sin(a), 1.7 + 2.9 * Math.cos(a), 1)));
+      for (const e of [-1, 1]) { line(ring((a) => B.hp(e * (3.3 + 1.7 * Math.cos(a)), -0.9 + 1.9 * Math.sin(a) - 0.5 * Math.cos(a), 0.6), 18), 1); line([0, 1, 2, 3, 4, 5].map((i) => B.hp(e * (1 + 0.5 * Math.sin(i * 0.52)), 3 + 0.72 * i, -2)), 1.6, []); }
+      line(B.trunk, 1.4); line(B.tail, 1);
+      const c = P.project(...B.at(0, 0.6, 11).slice(0, 2), page ? H : 11, page); if (c && G.real - (L.at ||= G.real) < 9) { g.setLineDash([]); O.text(B.name, c[0], c[1] + 5, B.s > 0.7 ? 17 : 14, css(INK, 0.85 * al * (1 - smooth(7, 9, G.real - L.at))), { italic: true, align: 'center' }); }
+    }
+    g.setLineDash([]);
+  },
+};
