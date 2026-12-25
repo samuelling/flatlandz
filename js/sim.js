@@ -56,7 +56,7 @@ export class Sim {
     this.psi = 0; this.yawV = 0; this.F = [0, 1]; this.R = [1, 0];       // which way you look, clockwise from +y
     this.ts = 1; this.freeze = 0;
     this.eye = 0; this.eyeTarget = 0; this.point = 0;
-    this.P = { p: [0, 0, 4.6, 0], v: [0, 0, 0, 0], q: [0, 0, 0, 1], base: 4.6, head: 0, hp: 5, hpMax: 5, inv: 0, cd: 0, dash: 0, dashCd: 0, dashDir: [1, 0], roll: 0, lean: 0, alive: true, r: 0.34, lane: 0, laneT: 0, look: 0, shotN: 0, leaf: 0, flown: 0 };
+    this.P = { p: [0, 0, 4.6, 0], v: [0, 0, 0, 0], q: [0, 0, 0, 1], base: 4.6, head: 0, hp: 5, hpMax: 5, inv: 0, cd: 0, dash: 0, dashCd: 0, dashDir: [1, 0], fwd: 0, cut: [], roll: 0, lean: 0, alive: true, r: 0.34, lane: 0, laneT: 0, look: 0, shotN: 0, leaf: 0, flown: 0 };
     this.mods = { ...BASE_MODS };
     this.foes = []; this.shots = []; this.bolts = []; this.events = []; this.notes = []; this.drops = []; this.owed = 0; this.given = 0;
     this.score = 0; this.kills = [0, 0, 0, 0, 0, 0]; this.recent = []; this.mult = 1; this.hits = 0; this.grazes = 0; this.continues = 0; this.threaded = 0;
@@ -218,18 +218,35 @@ export class Sim {
     let sx = inp.mx, sy = inp.my * a[0], l = Math.hypot(sx, sy);
     if (l > 1) { sx /= l; sy /= l; l = 1; }
 
+    // On a line there are two ways to face. You face the way you last moved, and you fire the way you face.
+    const line = a[1] < 0.3 && a[0] > 0.5, rel = law && law.rel ? (f) => law.rel(f) : (f) => (f.p[0] - p[0]) * F[0] + (f.p[1] - p[1]) * F[1];      // (how far up it from you)
+    if (line) {
+      if (!P.fwd) { const f = this.lock, z = f && !f.dead && f.present ? rel(f) : law && law.rel ? 1 : Math.cos(wrap(P.head - this.psi)); P.fwd = z < 0 ? -1 : 1; }
+      const t = inp.face || (Math.abs(inp.my) > 0.2 ? Math.sign(inp.my) : 0); if (t && t !== P.fwd && P.dash <= 0 && P.alive) { P.fwd = t; P.cd = Math.max(P.cd, 0.05); this.lock = null; P.look = 0; this.ev('about', { d: t }); }
+    } else P.fwd = 0;
+
     P.dashCd -= dt;
     if (inp.dash && law && law.tap && P.alive && law.tap(this, inp)) inp.dash = false;            // a law may have a use of its own for a tap
     if (inp.dash && P.dashCd <= 0 && P.alive) {
-      P.dash = 0.42; P.dashCd = 1.05 / this.mods.dash; P.inv = Math.max(P.inv, 0.48);
+      P.dash = 0.42; P.over = 0.3; P.dashCd = 1.05 / this.mods.dash; P.inv = Math.max(P.inv, line ? 0.8 : 0.48); P.cut = [];
       // the way you are steering; on a line, through whatever is nearest; otherwise to the side
-      const f = this.lock && this.lock.present && !this.lock.dead ? this.lock : null, ahead = f ? Math.sign((f.p[0] - p[0]) * F[0] + (f.p[1] - p[1]) * F[1]) || 1 : 1;
-      P.dashDir = a[1] < 0.3 ? [0, Math.abs(sy) > 0.2 ? Math.sign(sy) : ahead] : l > 0.2 ? [sx / l, sy / l] : [P.side = -(P.side || -1), 0];
+      const f = this.lock && this.lock.present && !this.lock.dead ? this.lock : null, ahead = f ? Math.sign(rel(f)) || 1 : 1;
+      P.dashDir = a[1] < 0.3 ? [0, Math.abs(sy) > 0.2 ? Math.sign(sy) : P.fwd || ahead] : l > 0.2 ? [sx / l, sy / l] : [P.side = -(P.side || -1), 0];
       this.ev('dash');
       for (const b of this.bolts) if (Math.hypot(b.x - p[0], b.y - p[1], b.h - p[2]) < 3) { b.life = 0; this.ev('fizzle', { p: [b.x, b.y, b.h, b.w] }); }
     }
     const dashing = P.dash > 0;
-    if (dashing) { P.dash -= dt; sx = P.dashDir[0] * 2.35; sy = P.dashDir[1] * 2.35; }
+    if (dashing) {
+      P.dash -= dt; sx = P.dashDir[0] * 2.35; sy = P.dashDir[1] * 2.35;
+      // and it does not leave you in the middle of somebody
+      if (line && P.dash <= 0.03 && P.over > 0) for (const f of this.foes) { if (!f.present || f.dead || f.t < 0 || f.shy || f.type === 'gate' || f.type === 'mantle') continue; const z = rel(f) * P.dashDir[1]; if (z > -f.R * f.s - 1.4 && z < f.R * f.s + 4.5) { P.dash += dt; P.over -= dt; P.inv = Math.max(P.inv, 0.35); break; } }
+    }
+    // nobody gets past anybody on a line: pushing at them brings you up to them, and no further
+    else if (line && sy) {
+      const s = Math.sign(sy); let gap = 99;
+      for (const f of this.foes) { if (!f.present || f.dead || f.t < 0 || f.shy || f.type === 'gate' || f.type === 'mantle') continue; const z = rel(f) * s; if (z > 0) gap = Math.min(gap, z - f.R * f.s); }
+      sy = s * Math.min(Math.abs(sy) * 0.72, clamp((gap - 5.5) * 0.22, 0, 1));
+    }
     const u = dashing ? 1 - P.dash / 0.42 : 0;
     P.roll = smoother(u) * TAU * (P.dashDir[0] >= 0 ? 1 : -1);
 
@@ -237,6 +254,12 @@ export class Sim {
     v[0] += (wx * SPEED - v[0]) * k; v[1] += (wy * SPEED - v[1]) * k;
     v[3] += (inp.ws * 5.2 * a[3] - v[3]) * damp(6, dt);
     const led = law && law.steer && law.steer(this, sx, sy, dt);
+    // there is no way round anything on a line, so rolling goes through it, and through means through
+    if (dashing && line) for (const f of this.foes) {
+      if (!f.present || f.dead || f.t < 0 || f.shy || f.type === 'gate' || f.type === 'mantle' || P.cut.includes(f.id) || Math.abs(rel(f)) > f.R * f.s + 0.6) continue;
+      P.cut.push(f.id); if (this.walled(f) || (law && law.deaf && law.deaf(this, f, null))) { f.ping = 1; this.ev('ping', { p: f.p.slice(), f, d: [0, 0] }); continue; }
+      this.ev('through', { p: f.p.slice(), f }); this.wound(f, 12, f.p.slice());
+    }
     if (!led) { p[0] += v[0] * dt; p[1] += v[1] * dt; } P.flown += Math.hypot(v[0], v[1]) * dt;
     if (inp.wdrag) p[3] += inp.wdrag * a[3];
 
@@ -274,9 +297,9 @@ export class Sim {
     if (P.look <= 0 && P.alive) { P.look = 0.09; const n = this.choose(inp); if (n) { this.lock = n; this.lockT = this.real; } }
     const T = this.lock && !this.lock.dead && this.real - this.lockT < 0.3 ? this.lock : null;
     let to = P.head; const sp = Math.hypot(v[0], v[1]);
-    if (inp.aim) to = Math.atan2(inp.aim[0] - p[0], inp.aim[1] - p[1]); else if (T) to = Math.atan2(T.p[0] - p[0], T.p[1] - p[1]); else if (sp > 2) to = Math.atan2(v[0], v[1]);
+    if (line) to = law && law.rel ? P.head : this.psi + (P.fwd > 0 ? 0 : Math.PI); else if (inp.aim) to = Math.atan2(inp.aim[0] - p[0], inp.aim[1] - p[1]); else if (T) to = Math.atan2(T.p[0] - p[0], T.p[1] - p[1]); else if (sp > 2) to = Math.atan2(v[0], v[1]);
     const turn = wrap(to - P.head); P.head = wrap(P.head + turn * damp(11, dt));
-    if (inp.fire && P.cd <= 0 && P.alive && (T || inp.aim)) this.shoot(inp, T);
+    if (inp.fire && P.cd <= 0 && P.alive && (T || inp.aim || line)) this.shoot(inp, T, line);
 
     // attitude: nose to the target, leaning into every slide, tumbling when you roll
     const hf = [Math.sin(P.head), Math.cos(P.head)], fw = v[0] * hf[0] + v[1] * hf[1], sd = v[0] * hf[1] - v[1] * hf[0], dd = P.dashDir[0] * (R[0] * hf[1] - R[1] * hf[0]) + P.dashDir[1] * (F[0] * hf[1] - F[1] * hf[0]);
@@ -367,7 +390,7 @@ export class Sim {
     for (const f of this.foes) {
       if (!f.present || f.dead || f.t < 0 || f.type === 'mantle' || f.type === 'gate' || f.shy || f.grow < 0.45 || (this.law && this.law.spares && this.law.spares(this, f))) continue;
       const ex = f.p[0] - p[0], ey = f.p[1] - p[1], d = Math.hypot(ex, ey, (f.p[2] - p[2]) * a[2]);
-      if (d > 48) continue;
+      if (d > 48 || (P.fwd && a[1] < 0.3 && (ex * this.F[0] + ey * this.F[1]) * P.fwd < 0)) continue;
       let s = d + (this.walled(f) ? 45 : 0) - (f === this.lock ? 3.5 : 0) - (f.charge > 0.15 ? 4 : 0) - (f.warn > 0 ? 6 : 0);
       if (vl > 3) s -= (3 * (ex * P.v[0] + ey * P.v[1])) / ((d || 1) * vl);
       if (s < bs && this.land.between(p[0], p[1], p[2], f.p[0], f.p[1], lerp(p[2], f.p[2], a[2]), p[3])) s += 26;
@@ -376,17 +399,18 @@ export class Sim {
     return best;
   }
 
-  shoot(inp, f) {
+  shoot(inp, f, line) {
     if (this.mute) return;
     const P = this.P, p = P.p, a = this.a, M = this.mods, F = this.F, R = this.R, sp = 88;
     P.cd = 0.118 / M.rate;
-    if (f && this.law && this.law.fireline && this.law.fireline(this, f, M.dmg * this.density() * 0.36 * (1 + 0.5 * M.twin))) { P.shotN++; this.ev('shot', { n: P.shotN }); return; }
+    if ((f || line) && this.law && this.law.fireline && this.law.fireline(this, f, M.dmg * this.density() * 0.36 * (1 + 0.5 * M.twin))) { P.shotN++; this.ev('shot', { n: P.shotN }); return; }
     let dx, dy, dh = 0;
-    if (f) {
+    if (line) { dx = F[0] * P.fwd; dy = F[1] * P.fwd; }
+    else if (f) {
       const lead = Math.hypot(f.p[0] - p[0], f.p[1] - p[1], f.p[2] - p[2]) / sp;
       dx = f.p[0] + f.v[0] * lead - p[0]; dy = f.p[1] + f.v[1] * lead - p[1]; dh = (f.p[2] + this.lift(f) + f.v[2] * lead - p[2]) * a[2];
     } else { dx = inp.aim[0] - p[0]; dy = inp.aim[1] - p[1]; dh = (inp.aim[2] - p[2]) * a[2]; }
-    if (a[1] < 0.3) { const s = Math.sign(dx * F[0] + dy * F[1]) || 1, lt = (dx * R[0] + dy * R[1]) * a[1]; dx = F[0] * s * 40 + R[0] * lt; dy = F[1] * s * 40 + R[1] * lt; dh *= a[1]; }
+    if (a[1] < 0.3 && !line) { const s = Math.sign(dx * F[0] + dy * F[1]) || 1, lt = (dx * R[0] + dy * R[1]) * a[1]; dx = F[0] * s * 40 + R[0] * lt; dy = F[1] * s * 40 + R[1] * lt; dh *= a[1]; }
     const l = Math.hypot(dx, dy, dh) || 1; dx /= l; dy /= l; dh /= l;
     const dmg = M.dmg * this.density() * 0.36, pierce = M.pierce + (a[1] < 0.5 ? 99 : 0);
     const add = (off, ang) => {
@@ -512,7 +536,7 @@ export class Sim {
       // what stands on the page stands in its way too
       if (this.law && this.law.pen) this.law.pen(this, f, dt);
       if (a[2] < 0.6 && c1 < 0.7 && f.R < 4 && this.land.ground(g[0], g[1], P[3]) > P[2] - 0.6) { this.land.slope(g[0], g[1], P[3], _g); const l = Math.hypot(_g[0], _g[1]) || 1; g[0] -= (_g[0] / l) * 11 * dt; g[1] -= (_g[1] / l) * 11 * dt; }
-      const rho = Math.hypot(g[0], g[1]), lim = RIM + 4; if (rho > lim) { g[0] *= lim / rho; g[1] *= lim / rho; }
+      const rho = Math.hypot(g[0], g[1]), lim = this.law && this.law.endless ? 1e9 : RIM + 4; if (rho > lim) { g[0] *= lim / rho; g[1] *= lim / rho; }
     }
     // The world shuts like a fan: as your second axis closes, whatever stands off it swings round
     // onto it, in front of you or behind, and keeps its distance.
@@ -550,7 +574,7 @@ export class Sim {
     if (f.present && a[2] > 0.7 && inn > 0.9) { const k = this.knows[f.type] || 0; if (k < 1) { this.knows[f.type] = Math.min(1, k + dt * 1.6); if (this.knows[f.type] >= 1) this.ev('know', { type: f.type }); } }
     if (f.present && !was) {
       const N = (this.told ||= {}), k = (N[f.type] ||= [0, -99]);        // said a few times, then only now and again
-      if (!f.seen && f.T.label && !this.law && this.vd < 2.4 && (k[0] < 3 || this.t - k[1] > 25)) { k[0]++; k[1] = this.t; this.notes.push({ f, t: 0, text: `${f.T.label} enters from ${this.vd < 1.5 ? 'beside' : f.p[2] > P[2] ? 'above' : 'below'}` }); }
+      if (!f.seen && f.T.label && !this.law && this.vd < 2.4 && this.vd > 1.3 && (k[0] < 3 || this.t - k[1] > 25)) { k[0]++; k[1] = this.t; this.notes.push({ f, t: 0, text: `${f.T.label} enters from ${this.vd < 1.5 ? 'beside' : f.p[2] > P[2] ? 'above' : 'below'}` }); }
       f.seen = true;
     }
 

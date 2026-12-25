@@ -34,10 +34,13 @@ const TREES = {
 };
 
 // how many points to a unit on the page, and how far the middle of the screen is ahead of you
+// (a line has only the one length to fill the window with, so it is looked at from nearer to, and the page draws away as it opens)
+export const lens = { z: 1 };
 export function pageView(W, H) {
-  const s = clamp(Math.min(W / 40, H / 46), 7, 30);
-  return { s, yc: H > W ? -0.05 * H / s : -0.5 };
+  const s = clamp(Math.min(W / 40, H / 46), 7, 30) * lens.z;
+  return { s, yc: H > W ? -0.05 * H / s : -0.5 / lens.z };
 }
+const LINE = (W, H) => clamp(H / 42, 10, 26) / clamp(Math.min(W / 40, H / 46), 7, 30);        // how much nearer
 
 const instanced = (base, cap, spec) => {
   const g = new THREE.InstancedBufferGeometry();
@@ -107,7 +110,7 @@ export class Painter {
     for (const s of [this.paint, this.shade, this.page, this.sky, this.top, ...this.layers.map((l) => l.scene)]) s.matrixWorldAutoUpdate = false;
     this.cam = new THREE.PerspectiveCamera(50, 1, 0.3, 900); this.pcam = new THREE.PerspectiveCamera(5, 1, 10, 900);
     this.lcam = new THREE.OrthographicCamera(-50, 50, 34, -34, 1, 260);
-    this.cx = this.cy = 0; this.ch = 5; this.gyro = 0; this.shift = [0, 0]; this.fwd = [0, 1]; this.rgt = [1, 0]; this.todo = []; this.eager = true;
+    this.cx = this.cy = 0; this.ch = 5; this.gyro = 0; this.shift = [0, 0]; this.side = 0; this.band = 46; this.fwd = [0, 1]; this.rgt = [1, 0]; this.todo = []; this.eager = true;
 
     const brush = new THREE.DataTexture(img.brush.data, img.brush.n, img.brush.n); brush.wrapS = brush.wrapT = THREE.RepeatWrapping; brush.minFilter = THREE.LinearMipmapLinearFilter; brush.magFilter = THREE.LinearFilter; brush.generateMipmaps = true; brush.anisotropy = 4; brush.needsUpdate = true;
     const at = new THREE.CanvasTexture(atlas()); at.anisotropy = 4;
@@ -362,7 +365,7 @@ export class Painter {
   gather(G, dtr) {
     const P = G.P, p = P.p, a = G.a, t = G.t, out = (this.parts = []);
     for (const k in this.body) this.body[k].clear();
-    const add = (m, x, y, h, q, s, style, tone, w, fl, ph, gl) => { if (s > 0.02) { out.push([m, x, y, h, q, s, tone, w]); this.body[m].add(x, y, h, s, s, s, q, fl, ph, style, gl); } };
+    let who = null; const add = (m, x, y, h, q, s, style, tone, w, fl, ph, gl) => { if (s > 0.02) { const r = [m, x, y, h, q, s, tone, w]; r.who = who; out.push(r); this.body[m].add(x, y, h, s, s, s, q, fl, ph, style, gl); } };
     if (P.alive && !(P.inv > 0 && P.dash <= 0 && Math.floor(G.real * 13) % 2 && !G.god)) {
       const hide = this.e > 0.985 && a[2] > 0.02;               // from the inside you do not see yourself, except on the plan
       if (!hide) {
@@ -378,7 +381,7 @@ export class Painter {
     }
     for (const s of G.selves) if (s.k > 0.04) { const z = s.k * (1 + 0.22 * a[2]) * 0.92; add('craft', s.p[0], s.p[1], s.p[2], qMul(s.q, qAxis(1, 0, 0, 0.24 * a[2])), z, 0, 1, 1, 1 - s.k, 0, lerp(1, 0.6, a[2])); }
     for (const f of G.foes) {
-      if (f.t < 0 || f.dead) continue;
+      if (f.t < 0 || f.dead) continue; who = f;
       const k = f.R * f.s, ph = f.seed * 10, fl = Math.min(1, f.flash), gl = 0.55 + 0.9 * f.charge + 0.25 * Math.sin(t * 3 + ph), [x, y, h] = f.p;
       const N = (s, z = 0) => add('nucleus', x, y, h + z, f.q, s * (1 + 0.16 * f.charge + 0.04 * Math.sin(t * 6 + ph)), 2, 0, 0.8, fl, ph, 1);
       switch (f.type) {
@@ -387,11 +390,11 @@ export class Painter {
         case 'shell': add('shell', x, y, h, f.q, f.R * f.sWall, 3, 0, 1.4, f.ping * 0.5, ph, gl); N(k * 0.5); break;
         case 'heart': N(k); break;
         case 'cube': add('cube', x, y, h, f.q, k / 1.2, 1 + 0.4 * f.tint, f.kin === 0 ? 1 : f.kin < 0 ? 3 : 0, f.kin === 1 ? 2.3 : 1.4, Math.max(fl, f.ping * 0.5), ph, gl); break;
-        case 'poly': if (k > 0.02) { const E = [f.n, 1, f.irr, f.seed]; out.push(['poly', x, y, h, f.q, k, f.data === 'mine' ? 1 : 0, 1.4, E]); this.body.prism.add(x, y, h, k, k, 0.42 + 0.1 * k, f.q, Math.max(fl, f.ping * 0.5) * (f.n > 23 ? 0.5 : 1), ph, (f.style || 1) + 0.4 * f.tint, gl, false, E); if (f.n < 24) N(k * 0.3); } break;
+        case 'poly': if (k > 0.02) { const E = [f.n, 1, f.irr, f.seed], r = ['poly', x, y, h, f.q, k, f.data === 'mine' ? 1 : 0, 1.4, E]; r.who = f; out.push(r); this.body.prism.add(x, y, h, k, k, 0.42 + 0.1 * k, f.q, Math.max(fl, f.ping * 0.5) * (f.n > 23 ? 0.5 : 1), ph, (f.style || 1) + 0.4 * f.tint, gl, false, E); if (f.n < 24) N(k * 0.3); } break;
         case 'knot': case 'limb': break;
         case 'gate': add('gyro', x, y, h, f.q, k / 0.66, 0, 1, 0.8, 0, ph, 0); break;
         case 'mantle': add('mantle', x, y, h, f.q, k, 1, 0, 1.2, f.ping * 0.12, ph, 0.7 + 0.3 * Math.sin(t * 2)); break;
-        case 'sponge': if (f.solid > 0.5) add('sponge', x, y, h, f.q, k * 0.97, 7, 0, 0.7, fl, ph, 0.8); else { out.push(['sponge', x, y, h, f.q, k * 0.97, 3, 0.6]); this.body.sponge.add(x, y, h, k * 0.97, k * 0.97, k * 0.97, f.q, 1, ph, 7, 0.42 + 0.3 * f.solid, true); } break;
+        case 'sponge': if (f.solid > 0.5) add('sponge', x, y, h, f.q, k * 0.97, 7, 0, 0.7, fl, ph, 0.8); else { const r = ['sponge', x, y, h, f.q, k * 0.97, 3, 0.6]; r.who = f; out.push(r); this.body.sponge.add(x, y, h, k * 0.97, k * 0.97, k * 0.97, f.q, 1, ph, 7, 0.42 + 0.3 * f.solid, true); } break;
         default: add(f.type, x, y, h, f.q, k * (f.type === 'urchin' ? 0.92 : 1), 1, 0, 1.15, fl, ph, gl);
       }
       // seen from the fourth dimension, a body that is mostly elsewhere
@@ -400,7 +403,7 @@ export class Painter {
         if (al > 0.02) this.body[f.type].add(x, y, h, f.R, f.R, f.R, f.q, Math.sign(dw), ph, 0, al, true);
       }
     }
-    for (const d of G.drops) if (d.life - d.t > 3 || Math.sin(d.t * 14) > 0) { const k = 0.85 + 0.08 * Math.sin(d.t * 5); this.body.gyro.add(d.x, d.y, d.h, k, k, k, qMul(qAxis(0, 0, 1, d.t * 2.4), qAxis(1, 0, 0, 0.5)), 0, 0, 0, 0); this.body.shot.add(d.x, d.y, d.h, 0.34, 0.34, 0.34, [0, 0, 0, 1], 0, 0, 0, 1); }
+    who = null; for (const d of G.drops) if (d.life - d.t > 3 || Math.sin(d.t * 14) > 0) { const k = 0.85 + 0.08 * Math.sin(d.t * 5); this.body.gyro.add(d.x, d.y, d.h, k, k, k, qMul(qAxis(0, 0, 1, d.t * 2.4), qAxis(1, 0, 0, 0.5)), 0, 0, 0, 0); this.body.shot.add(d.x, d.y, d.h, 0.34, 0.34, 0.34, [0, 0, 0, 1], 0, 0, 0, 1); }
     const q = [0, 0, 0, 1];
     for (const b of G.bolts) { const s = b.r * (1.05 + 0.18 * Math.sin(b.t * 17)); this.body.bolt.add(b.x, b.y, b.h, s, s, s, q, 0, b.t, 2, 1); }
     for (const s of G.shots) { const l = Math.hypot(s.vx, s.vy, s.vh), dx = s.vx / l, dy = s.vy / l, dh = s.vh / l, w = 1 + dy, n = Math.hypot(dh, 0, -dx, w) || 1, k = (0.5 + 0.28 * Math.min(3, s.dmg)) * (1 - 0.6 * this.e); this.body.shot.add(s.x, s.y, s.h, (0.10 * k + 0.035) * (1 - 0.4 * this.e), 1.9 - 0.8 * this.e, (0.10 * k + 0.035) * (1 - 0.4 * this.e), [dh / n, 0, -dx / n, w / n], 0, 0, 0, 1); }
@@ -574,7 +577,7 @@ export class Painter {
     q2.setFromAxisAngle(ax[0].set(0, 1, 0), -G.psi); q1.setFromEuler(E.set(clamp(P.v[2] * 0.008, -0.1, 0.1) * u, 0, (-vr * 0.010 + G.yawV * 0.07) * u - P.roll * u * 0.25 * (1 - e * 0.6), 'YXZ')); q2.multiply(q1);
     cam.position.lerpVectors(pos, v, e); cam.quaternion.slerpQuaternions(q0, q2, e);
     cam.fov = lerp(fov, port ? 96 : 76, e); cam.aspect = W / H; cam.near = lerp(Math.max(0.35, D - 90), 0.12, e); cam.far = D + 760;
-    cam.updateProjectionMatrix(); cam.projectionMatrix.elements[8] -= this.shift[0]; cam.projectionMatrix.elements[9] -= this.shift[1]; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); cam.updateMatrixWorld();
+    cam.updateProjectionMatrix(); cam.projectionMatrix.elements[8] -= this.shift[0] + this.side; cam.projectionMatrix.elements[9] -= this.shift[1]; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); cam.updateMatrixWorld();
     this.U.uFogOff.value = Math.max(0, D - 16) * (1 - e);
     return { tau, gam, u, e, D };
   }
@@ -584,7 +587,7 @@ export class Painter {
     const pv = pageView(this.W, this.H), c = this.pcam, D = this.H / (2 * Math.tan((2.5 * Math.PI) / 180) * pv.s), m = (this._m ||= new THREE.Matrix4()), q = this.centre(), F = this.fwd, R = this.rgt;
     c.fov = 5; c.aspect = this.W / this.H; c.near = D - 60; c.far = D + 60; g2t(q[0], q[1], G.P.p[2] + D, c.position);
     m.makeBasis(new THREE.Vector3(R[0], 0, -R[1]), new THREE.Vector3(F[0], 0, -F[1]), new THREE.Vector3(0, 1, 0)); c.quaternion.setFromRotationMatrix(m);
-    c.updateProjectionMatrix(); c.projectionMatrix.elements[8] -= this.shift[0]; c.projectionMatrix.elements[9] -= this.shift[1]; c.updateMatrixWorld();
+    c.updateProjectionMatrix(); c.projectionMatrix.elements[8] -= this.shift[0] + this.side; c.projectionMatrix.elements[9] -= this.shift[1]; c.updateMatrixWorld();
   }
 
   // game place -> screen pixels (css), or null if behind you
@@ -611,6 +614,8 @@ export class Painter {
   render(G, fx, dtr, o = {}) {
     const U = this.U, r = this.r, P = G.P.p, vd = G.vd;
     this.time += dtr; U.uTime.value = this.time; U.uWv.value = P[3]; g2t(P[0], P[1], P[2], U.uWash.value); U.uPos.value.set(P[0], P[1]); U.uTilt.value.set(G.tilt[0], G.tilt[1]); U.uRt.value.set(G.R[0], G.R[1]); U.uSkyYaw.value = G.psi;
+    // on a line: nearer, and on a phone a little to the right, so that the words have a side of their own
+    { const k = 1 - smooth(0.04, 0.62, clamp(vd - 1, 0, 1)); lens.z = G.quiet ? 1 : lerp(1, LINE(this.W, this.H), k); this.side = !G.quiet && this.H > this.W ? 0.2 * k * (1 - this.e) : 0; this.band = clamp(this.W * 0.115, 38, 64); }
     const { tau, e, u, gam } = this.pose(G, dtr, fx);
     // What you have seen from above does not leave the page. While you are up there it soaks in; and for a few seconds
     // after you come down, the whole valley hangs over the page in its opposite colours, as anything does that you have looked at too long.
@@ -688,12 +693,13 @@ export class Painter {
     this.inset = { x: vx / k, y: this.H - (vy + vh) / k, w: vw / k, h: vh / k, s: si };
     if (G.law && G.law.phi > 0 && !over) { this.globe(G, G.law); return; }
     r.setViewport(vx, vy, vw, vh); r.setScissor(vx, vy, vw, vh); r.setScissorTest(si < 0.999);
-    if (G.law && G.law.hides && G.law.hides(G)) { r.setScissorTest(false); r.setViewport(0, 0, this.bw, this.bh); return; }
+    this.lineX = this.W / 2 + ((this.shift[0] + this.side) * this.W) / 2 + ((P[0] - this.cx) * this.rgt[0] + (P[1] - this.cy) * this.rgt[1]) * pv.s;
+    if (G.law && G.law.hides && G.law.hides(G)) { this.lineX = this.W / 2 + ((this.shift[0] + this.side) * this.W) / 2; r.setScissorTest(false); r.setViewport(0, 0, this.bw, this.bh); return; }
     U.uFan.value = 0; U.uClipHi.value = P[2]; U.uFloor.value = P[2]; U.uCam.value.copy(this.pcam.position); U.uDpr.value = k * si; U.uRes.value.set(vw, vh); U.uFrame.value = 1; U.uFade.value = fade; U.uSegA.value = fade; U.uSolid.value = (1 - u) ** 2;
     // Lineland is this same figure seen through a slit of no width
-    const open = u > 0.999 ? 1e6 : (4.2 + (this.W / 2) * 0.32 * (u / (1 - u))) * k * si;
-    U.uSlit.value = open; this.lineX = this.W / 2 + (this.shift[0] * this.W) / 2 + ((P[0] - this.cx) * this.rgt[0] + (P[1] - this.cy) * this.rgt[1]) * pv.s; U.uSlitX.value = vx + this.lineX * k * si;
-    this.slitPx = open / k;
+    const open = u > 0.999 ? 1e6 : (this.band + (this.W / 2) * 0.32 * (u / (1 - u))) * k * si;
+    U.uSlit.value = open; U.uSlitX.value = vx + this.lineX * k * si;
+    this.slitPx = open / k; if (u < 0.0005 && si > 0.999 && !over) { r.setScissorTest(false); return; }                 // (the line itself is drawn with a pen, see overlay.js)
     // once you know there is a page, the line is a slit in one, and you cannot quite stop seeing the rest of it
     const known = open < 1e5 && !G.quiet && si > 0.999 ? 0.20 * smooth(0.1, 0.9, G.seen[2]) * (1 - G.point) : 0;
     if (known > 0.01) {

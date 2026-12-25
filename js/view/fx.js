@@ -6,7 +6,7 @@ const GORE = [[0.62, 0.13, 0.46], [0.86, 0.26, 0.46], [1.0, 0.48, 0.38], [0.30, 
 const FIRE = [[1.0, 0.86, 0.46], [1.0, 0.62, 0.22], [1.0, 0.95, 0.78]];
 
 export class Fx {
-  constructor() { this.dabs = []; this.marks = []; this.lights = []; this.tips = [[], []]; this.path = []; this.shake = 0; this.flash = 0; this.hurt = 0; this.pops = []; this.dustT = 0; }
+  constructor() { this.dabs = []; this.marks = []; this.lights = []; this.tips = [[], []]; this.path = []; this.shake = 0; this.flash = 0; this.hurt = 0; this.pops = []; this.slivers = []; this.dustT = 0; }
 
   dab(p, v, o) {
     if (this.dabs.length > 720) this.dabs.splice(0, 30);
@@ -14,7 +14,10 @@ export class Fx {
   }
   mark(x, y, rad, kind, tone, life, o = {}) { this.marks.push({ x, y, r: rad, k: kind, tone, t: 0, life, grow: o.grow || 0, a: o.a || 0, min: o.min || 0, al: o.al || 1, stay: !!o.stay }); if (this.marks.length > 420) this.marks.splice(0, 40); }
   light(p, col, power, life) { this.lights.push({ p: [p[0], p[1], p[2]], col, power, t: 0, life }); if (this.lights.length > 8) this.lights.shift(); }
-  pop(p, text, o = {}) { this.pops.push({ p: p.slice(), text, t: 0, life: o.life || 1.1, big: !!o.big, tone: o.tone || 0 }); if (this.pops.length > 14) this.pops.shift(); }
+  pop(p, text, o = {}) { this.pops.push({ p: p.slice(), text, t: 0, life: o.life || 1.1, big: !!o.big, tone: o.tone || 0, me: !!o.me }); if (this.pops.length > 14) this.pops.shift(); }
+
+  // on a line there is only one way to come apart
+  sliver(p, size, n, tone = 0) { for (let i = 0; i < n; i++) { const a = (i / (n - 1)) * 2 - 1; this.slivers.push({ p: p.slice(), at: a * size * 0.8, v: a * (7 + 9 * r()) + R1() * 2, h: size * (0.16 + 0.22 * r()), t: 0, life: 0.34 + 0.3 * r(), tone }); } if (this.slivers.length > 90) this.slivers.splice(0, 20); }
 
   // d: which way it was struck
   splash(p, d, size, n, cols, hot) {
@@ -48,8 +51,14 @@ export class Fx {
         this.mark(p[0], p[1], f.R * 0.7, 5, 0, 0.42, { grow: f.R * 3.4 }); this.mark(p[0], p[1], f.R * 0.4, 1, 0, 0.55, { grow: f.R * 4.5 });
         this.mark(p[0], p[1], 0.42, 3, 0, 24, { stay: true, al: 0.6, min: 3 });
         this.pop(p, '' + e.pts, { big: e.big || e.pts > 150 });
+        if (G.vd < 1.4) this.sliver(p, f.R * 1.1, e.big ? 11 : 6);
         break;
       }
+      case 'through': if (G.vd < 1.4) this.sliver(p, e.f.R * 1.2, 5, 1); this.shake = Math.max(this.shake, 0.35); break;
+      case 'wrap': for (const l of [this.slivers, this.pops, this.lights]) for (const q of l) { q.p[0] += e.d[0]; q.p[1] += e.d[1]; } for (const q of this.dabs) { q.x += e.d[0]; q.y += e.d[1]; } break;
+      case 'crushed': this.shake = Math.max(this.shake, 0.4); if (G.vd < 1.4) this.sliver(p, e.f.R, 7); else this.splash(p, [0, 0], e.f.R, 10, GORE, false); break;
+      case 'press': this.shake = Math.max(this.shake, 0.12 + 0.3 * e.n); break;
+      case 'rubble': this.splash(p, [0, 0], 2.6, 12, [[0.2, 0.18, 0.15], [0.4, 0.37, 0.32], [0.62, 0.58, 0.5]], false); for (let i = 0; i < 9; i++) this.mark(p[0] + R1() * 7, p[1] + R1() * 3.4, 0.5 + 0.9 * r(), i % 3 ? 5 : 1, 0, 0.5 + 0.5 * r(), { grow: 2.5, a: r() * 3 }); if (e.pts) this.pop(p, '' + e.pts, { big: true, life: 1.6 }); break;
       case 'burst': for (let i = 0; i < 5; i++) this.splash([p[0] + R1() * 5, p[1] + R1() * 5, p[2] + R1() * 4], [0, 0], 3.4, 26, GORE, true); this.light(p, [1, 0.6, 0.35], 40, 1.4); this.shake = 1.3; this.flash = 1; for (let i = 0; i < 4; i++) this.mark(p[0], p[1], 2 + i * 2, 1, 0, 1.2, { grow: 16 }); break;
       case 'thread':
         for (let i = 0; i < 34; i++) { const a = (i / 34) * TAU; this.dab([p[0] + Math.cos(a) * e.f.R * 0.8, p[1], p[2] + Math.sin(a) * e.f.R * 0.8], [Math.cos(a) * 7, 0, Math.sin(a) * 7], { s: 0.4 + 0.3 * r(), cell: 14, c: pick(FIRE), g: 0.9, life: 0.7, grav: 2 }); }
@@ -106,9 +115,9 @@ export class Fx {
       case 'roar': this.shake = 1.2; this.flash = 0.7; break;
       case 'arrive': if (!e.yours) this.flash = Math.max(this.flash, 0.25); break;
       case 'bump': for (let i = 0; i < 5; i++) this.dab([p[0] - e.n[0] * 0.6, p[1] - e.n[1] * 0.6, p[2] - 0.2], [e.n[0] * 4 + R1() * 4, e.n[1] * 4 + R1() * 4, R1() * 3 + 2], { s: 0.2 + 0.2 * r(), cell: 14, c: p[3] < -2 ? [0.94, 0.95, 1] : [0.55, 0.47, 0.32], life: 0.4, grav: 9 }); this.mark(p[0] - e.n[0] * 0.5, p[1] - e.n[1] * 0.5, 0.4, 1, 0, 0.25, { grow: 3 }); this.shake = Math.max(this.shake, 0.12); break;
-      case 'cut': this.dabs.length = this.marks.length = this.lights.length = this.pops.length = this.path.length = this.tips[0].length = this.tips[1].length = 0; break;
+      case 'cut': this.dabs.length = this.marks.length = this.lights.length = this.slivers.length = this.pops.length = this.path.length = this.tips[0].length = this.tips[1].length = 0; break;
       case 'drop': this.pop(p, 'a patch', { life: 1.6, tone: 1 }); this.light(p, [1, 0.8, 0.5], 6, 0.6); break;
-      case 'mend': if (e.patch) { this.pop(p, 'hull mended', { big: true, life: 1.5, tone: 1 }); this.mark(p[0], p[1], 0.8, 1, 1, 0.7, { grow: 7 }); this.flash = Math.max(this.flash, 0.25); for (let i = 0; i < 16; i++) { const a = r() * TAU; this.dab(p, [Math.cos(a) * 6, Math.sin(a) * 6, 2 + 4 * r()], { s: 0.35, cell: 15, c: pick(FIRE), g: 1, life: 0.6, grav: 4 }); } } break;
+      case 'mend': if (e.patch) { this.pop(p, G.vd < 1.3 ? 'mended' : 'hull mended', { big: true, life: 1.5, tone: 1, me: true }); this.mark(p[0], p[1], 0.8, 1, 1, 0.7, { grow: 7 }); this.flash = Math.max(this.flash, 0.25); for (let i = 0; i < 16; i++) { const a = r() * TAU; this.dab(p, [Math.cos(a) * 6, Math.sin(a) * 6, 2 + 4 * r()], { s: 0.35, cell: 15, c: pick(FIRE), g: 1, life: 0.6, grav: 4 }); } } break;
       case 'clean': this.pop(G.P.p, 'unmarked  +500', { big: true, life: 2, tone: 1 }); break;
     }
   }
@@ -125,6 +134,7 @@ export class Fx {
     this.dabs = this.dabs.filter((d) => d.t < d.life);
     for (const m of this.marks) { m.t += dt; m.r += m.grow * dt * Math.exp(-4 * m.t); }
     this.marks = this.marks.filter((m) => m.t < m.life);
+    for (const q of this.slivers) { q.t += dt; q.at += q.v * dt; q.v *= Math.exp(-3 * dt); } this.slivers = this.slivers.filter((q) => q.t < q.life);
     for (const l of this.lights) l.t += dtr;
     this.lights = this.lights.filter((l) => l.t < l.life);
     for (const q of this.pops) { q.t += dtr; q.p[2] += 1.6 * dt; }

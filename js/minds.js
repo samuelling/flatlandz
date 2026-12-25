@@ -6,6 +6,22 @@ import { clamp, lerp, smooth, damp, wrap, TAU } from './core.js';
 // how high: its own height out there, yours by the time it reaches you
 const level = (f, G, d, bob = 1.1) => { f.h0 ??= f.hh; f.hh = lerp(G.P.p[2], f.h0 + bob * Math.sin(f.t * 0.9 + f.ph[2]), smooth(4, 17, d)); };
 
+// Comes along a line a stride to the beat, so that you can count it in. Every hit sets it back a little.
+export const march = (o = {}) => (f, G, dt, ux, uy, d) => {
+  const rate = o.rate || 1, b = G.bar * 4 * rate, q = b - Math.floor(b), on = 0.6, step = d > (o.stop || 0) ? o.step || 2.5 : 0;
+  const v = q < on ? (step * 3 * (1 - q / on) ** 2 * rate) / (on * 0.6) : 0; f.kb = (f.kb || 0) * Math.exp(-6 * dt);
+  f.u[0] = ux * (v - f.kb); f.u[1] = uy * (v - f.kb); f.k = 45; f.hh = G.P.p[2];
+};
+
+// Comes into sight, winds itself up for three beats, and on the fourth goes straight through wherever you are.
+export const lunge = (o = {}) => (f, G, dt, ux, uy, d) => {
+  const b = G.bar * 4, n = o.beats || 3, m = (f.m ||= { s: 0, at: Math.ceil(b + 0.15) }), v = o.v || 48;
+  if (m.s === 0) {
+    const r = clamp((d - (o.d || 16)) * 6, -14, 40); f.u[0] = ux * r; f.u[1] = uy * r; f.k = 14; f.dir = [ux, uy, 0]; f.warn = f.charge = clamp((b - m.at) / n, 0.02, 1); f.hh = G.P.p[2];
+    if (b >= m.at + n && G.P.alive) { m.s = 1; m.dir = [ux, uy]; m.t = 0.95; G.ev('dive', { p: f.p.slice() }); }
+  } else { f.warn = 0; f.charge = 1; f.k = 60; f.u[0] = m.dir[0] * v; f.u[1] = m.dir[1] * v; m.t -= dt; if (m.t <= 0) { f.gone = true; return true; } }
+};
+
 // What is beside you along w does not stay beside you.
 const round = (f, G, dt, v) => { if (G.a[3] > 0.03 && f.w0 !== null) f.ww += clamp(G.P.p[3] - f.w0 - f.ww, -1, 1) * v * G.a[3] * dt; };
 

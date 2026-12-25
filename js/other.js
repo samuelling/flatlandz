@@ -29,10 +29,10 @@ export const OTHER = [
     const G = d.G, L = G.law;
     G.reach = [1, 1];
     d.say('Lineland. Everyone keeps the place he was born in.', 4.5);
-    L.queue(G, 17, 14, -1, { v: 8 }); yield d.bars(2);
-    L.queue(G, -20, 12, 1, { v: 8 }); d.say('Nobody ever passes anybody.', 3.5); yield d.bars(1);
-    L.queue(G, 30, 22, -1, { v: 10 }); d.hint('Space rolls you through one or two of them, never through all.', 'Tap to roll through one or two of them, never through all.', 6); yield d.bars(2);
-    L.queue(G, -24, 18, 1, { v: 9 }); yield d.bars(1);
+    L.queue(G, 17, 18, -1, { v: 8 }); yield d.bars(2);
+    L.queue(G, -20, 18, 1, { v: 8 }); d.say('Nobody ever passes anybody.', 3.5); yield d.bars(1);
+    L.queue(G, 30, 24, -1, { v: 9 }); d.hint('Space goes through whoever is in front of you.', 'Tap to go through whoever is in front of you.', 6); yield d.bars(2);
+    L.queue(G, -24, 20, 1, { v: 9 }); yield d.bars(1);
     // out: the line folds up round you, and it was a page all along
     G.reach = [1, 2]; d.unhint(); L.queue(G, 20, 16, -1, { v: 7 }); L.queue(G, -20, 14, 1, { v: 7 }); for (let i = 0; i < 5; i++) L.queue(G, 85 + i * 74, 17, i % 2 ? 1 : -1, { v: 6.5 });
     G.foldTo(2, 3); d.say('But the line is folded.', 4); yield () => G.vd > 1.9;

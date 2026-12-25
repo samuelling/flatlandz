@@ -283,6 +283,7 @@ export class Thread {
   hides(G) { return G.vd < 1.94; }
   see(G) { if (!this.known) { this.known = 1; G.ev('insight', { p: G.P.p.slice() }); } }
   u(s) { return this.sg * near(s - this.s); }                               // how far up the line from you
+  rel(f) { return f.ts === undefined ? 99 : this.u(f.ts); }
 
   // ---------------------------------------------------------------- you
   steer(G, sx, sy, dt) {
@@ -295,7 +296,7 @@ export class Thread {
     }
     const dashing = G.P.dash > 0; this.vs += (sy * SPEED_ * (dashing ? 1 : 1.15) - this.vs) * damp(dashing ? 26 : 9, dt); this.s = wrapS(this.s + this.sg * this.vs * dt); this.q *= Math.exp(-5 * dt); void sx;
     const w = place(this.s, this.q), H = w[2] + (this.sg < 0 ? Math.PI : 0); v[0] = Math.sin(H) * this.vs; v[1] = Math.cos(H) * this.vs; this.hop = Math.max(0, this.hop - dt / 0.28);
-    p[0] = w[0]; p[1] = w[1]; this.cell = w[3]; G.P.head = this.fwd !== false ? H : H + Math.PI; return true;
+    p[0] = w[0]; p[1] = w[1]; this.cell = w[3]; G.P.head = G.P.fwd >= 0 ? H : H + Math.PI; return true;
   }
   // Nobody on a line can step aside. But you have seen where it goes, and what is on the other side of the hedge.
   tap(G, inp) {
@@ -309,7 +310,7 @@ export class Thread {
   // One behind another, for ever, and the one in front was always in front.
   queue(G, at, n, dir, o = {}) {
     const Q = { head: wrapS(this.s + this.sg * at), dir: dir * this.sg, v: o.v || 7, gap: o.gap || 3.1, all: [] }; this.queues.push(Q);
-    for (let i = 0; i < n; i++) { const sides = o.n || (i % 8 === 0 ? 4 : 3), f = G.spawn('poly', { at: [0, 0], h: G.level, n: sides, fixed: true, enter: 0.3, delay: 0, hp: o.hp || (sides > 3 ? 5 : 2.6), R: sides > 3 ? 1.35 : 1.12, mind: (g) => { const s = wrapS(Q.head - Q.dir * i * Q.gap), w = place(s, g.lat * G.a[1]); g.ts = s; g.g[0] = w[0]; g.g[1] = w[1]; g.dirH = w[2] + (Q.dir < 0 ? Math.PI : 0); g.hh = G.level; return false; } }); f.loose = true; f.lat = (f.seed - 0.5) * 3.4; f.tame = 'q'; f.ts = 0; Q.all.push(f); }
+    for (let i = 0; i < n; i++) { const sides = o.n || (i % 8 === 0 ? 4 : 3), f = G.spawn('poly', { at: [0, 0], h: G.level, n: sides, fixed: true, enter: 0.3, delay: 0, hp: o.hp || (sides > 3 ? 4.2 : 2.1), R: sides > 3 ? 1.35 : 1.12, mind: (g) => { const s = wrapS(Q.head - Q.dir * i * Q.gap), w = place(s, g.lat * G.a[1]); g.ts = s; g.g[0] = w[0]; g.g[1] = w[1]; g.dirH = w[2] + (Q.dir < 0 ? Math.PI : 0); g.hh = G.level; return false; } }); f.loose = true; f.lat = (f.seed - 0.5) * 3.4; f.tame = 'q'; f.ts = 0; Q.all.push(f); }
     return Q;
   }
   crown(G, at, o = {}) {
@@ -323,17 +324,18 @@ export class Thread {
       let b = null, bs = 1e9; const P = G.P.p; for (const f of G.foes) { if (f.dead || !f.present || f.grow < 0.4 || f.type === 'gate' || (f.king && f.walled)) continue; const x = f.p[0] - P[0], y = f.p[1] - P[1], d = Math.hypot(x, y); if (d > 40) continue; let k = d; const n = Math.ceil(d / 1.5); for (let i = 1; i < n; i++) if (this.stops(G, P[0] + (x * i) / n, P[1] + (y * i) / n, 4)) { k += 60; break; } if (k < bs) { bs = k; b = f; } } return b;
     }
     let b = null, bs = 58;
-    for (const f of G.foes) { if (f.dead || f.t < 0 || f.grow < 0.4 || f.type === 'gate') continue; const d = f.king ? Math.abs(this.u(f.ts)) + (f.walled ? 30 : -8) : f.ts === undefined ? 99 : Math.abs(near(f.ts - this.s)); if (d < bs) { bs = d; b = f; } } return b;
+    for (const f of G.foes) { if (f.dead || f.t < 0 || f.grow < 0.4 || f.type === 'gate' || (G.P.fwd && this.rel(f) * G.P.fwd < 0)) continue; const d = f.king ? Math.abs(this.u(f.ts)) + (f.walled ? 30 : -8) : f.ts === undefined ? 99 : Math.abs(near(f.ts - this.s)); if (d < bs) { bs = d; b = f; } } return b;
   }
   fireline(G, f, dmg) {
-    if (!this.line(G)) return false; const d = Math.sign(near(f.ts - this.s)) || 1; this.fwd = d === this.sg;
-    for (const o of [0, 1.1]) G.shots.push({ x: G.P.p[0], y: G.P.p[1], h: G.P.p[2], vx: 0, vy: 1, vh: 0, life: 0.85, dmg, pierce: 99, hit: [], home: 0, s: this.s + d * (1 + o), d, x0: 0, y0: 0, h0: 0, t0: 0 }); return true;
+    if (!this.line(G)) return false; const d = (G.P.fwd || (f && Math.sign(this.rel(f))) || 1) * this.sg;
+    for (const o of [0, 1.1]) G.shots.push({ x: G.P.p[0], y: G.P.p[1], h: G.P.p[2], vx: 0, vy: 1, vh: 0, life: 0.85, dmg, pierce: 0, hit: [], home: 0, s: this.s + d * (1 + o), d, x0: 0, y0: 0, h0: 0, t0: 0 }); return true;
   }
   shots(G, dt) {
     if (!this.line(G)) { for (const s of G.shots) if (s.s !== undefined) s.life = 0; return false; }
     for (const s of G.shots) {
       s.life -= dt; if (s.s === undefined) { s.life = 0; continue; } const a = s.s; s.s += s.d * 88 * dt; const w = place(s.s), H = w[2] + (s.d < 0 ? Math.PI : 0); s.x = w[0]; s.y = w[1]; s.vx = Math.sin(H) * 88; s.vy = Math.cos(H) * 88;
-      for (const f of G.foes) { if (f.dead || f.ts === undefined || s.hit.includes(f.id) || f.grow < 0.3) continue; const e = near(f.ts - a) * s.d; if (e < -f.R || e > 88 * dt + f.R) continue; if (f.king && f.walled) { s.life = 0; f.ping = 1; G.ev('ping', { p: [s.x, s.y, s.h, 0], f, d: [0, 0] }); break; } s.hit.push(f.id); G.wound(f, s.dmg, [f.p[0], f.p[1], f.p[2], 0], null); if (f.king) { s.life = 0; break; } }
+      let f = null, fe = 1e9; for (const o of G.foes) { if (o.dead || o.ts === undefined || o.grow < 0.3) continue; const e = near(o.ts - a) * s.d; if (e >= -o.R && e <= 88 * dt + o.R && e < fe) { fe = e; f = o; } }
+      if (!f) continue; s.life = 0; if (f.king && f.walled) { f.ping = 1; G.ev('ping', { p: [s.x, s.y, s.h, 0], f, d: [0, 0] }); } else G.wound(f, s.dmg, [f.p[0], f.p[1], f.p[2], 0], null);
     }
     return true;
   }
@@ -545,6 +547,70 @@ export class Cage {
     G.bolts.length = 0; G.shots.length = 0; const L = []; for (const f of G.foes) if (f.type === 'poly' && !f.dead && f.t > 0 && Math.hypot(f.g[0] - this.c[0], f.g[1] - this.c[1]) > WALL * 0.98) L.push(f); this.doom = L; this.n0 = L.length; this.last = L.length; this.best = Math.max(this.best, L.length); const pts = 2 * L.length * L.length; G.score += pts; G.ev('crunch', { p: [this.c[0], this.c[1], G.level], n: L.length, pts });
   }
   end(G) { G.mute = false; this.phi = 0; }
+}
+
+// ================================================================ Lineland
+// Two ends, and nothing else. They come along it on the beat, from the one and from the other, and all the art there is is which
+// way to face. At last it closes on you from both ends at once, and there is nothing to be done about that; not on a line.
+export class Lineland {
+  constructor(G) { this.kind = 'lineland'; this.plain = true; this.armed = false; this.taps = 0; this.was = 0; this.tags = []; this.jaws = null; this.known = 0; void G; }
+  get endless() { return !this.jaws; }
+  // However far you go along it there is more of it. (You are really going round and round the same fifty paces, and everybody with you.)
+  before(G) {
+    if (this.jaws || G.a[1] > 0.02) return; const z = G.P.p[0] * G.F[0] + G.P.p[1] * G.F[1]; if (Math.abs(z) > 25) this.wrap(G, -50 * Math.sign(z));
+  }
+  wrap(G, m) {
+    const P = G.P, d = [m * G.F[0], m * G.F[1]], to = (p) => { p[0] += d[0]; p[1] += d[1]; };
+    to(P.p); for (const f of G.foes) { to(f.p); to(f.g); } for (const q of [...G.shots, ...G.bolts]) { q.x += d[0]; q.y += d[1]; q.x0 += d[0]; q.y0 += d[1]; } for (const q of G.drops) { q.x += d[0]; q.y += d[1]; }
+    G.ev('wrap', { d });
+  }
+  get bare() { return !this.open; }                                        // there is no turning the dimension yet, so nothing is said about it
+  get few() { return true; }
+  tag(f, text, secs) { this.tags.push({ f, text, t: 0, secs }); }
+  // until you have shown that you know how to turn round, nobody can do you any harm
+  hurt(G) { for (const f of G.foes) if (!f.dead) f.kb = 30 / Math.max(1, f.R); if (this.armed) return false; G.P.inv = 1; G.ev('bump', { p: G.P.p.slice(), n: [G.F[0] * G.P.fwd, G.F[1] * G.P.fwd] }); return true; }
+  // All that anyone has on a line is length, so that is what your shots take off him.
+  wounded(G, f) { f.kb = Math.min(10, (f.kb || 0) + 1.5 / f.R); if (f.type !== 'shard') { f.R0 ??= f.R; f.R = f.R0 * (0.3 + 0.7 * clamp(f.hp / f.hpMax, 0, 1)); } return false; }
+  deaf(G, f, s) { return f.type === 'shard' && !!s; }                       // your fire glances off a point; going through it does not
+
+  // ---------------------------------------------------------------- the walls
+  // They shut on a stretch of the line that has open country on both sides of it, since sideways is where you will be going. On a line
+  // one place looks like another, so you can be put down at the best of them.
+  close(G, at, beats) {
+    const P = G.P.p, F = G.F, R = G.R, w = 7, near = [], ok = (y, x) => { const X = P[0] + F[0] * y + R[0] * x, Y = P[1] + F[1] * y + R[1] * x; if (Math.hypot(X, Y) > 60 || G.land.ground(X, Y, P[3]) > G.level - 1) return false; G.land.near(X, Y, 1.9, near); return !near.length; };
+    const here = P[0] * F[0] + P[1] * F[1]; let to = 0, bs = -1e9; for (let i = -32; i <= 32; i++) { const y = i - here, e = y - Math.round(y / 10) * 10; let sc = -Math.abs(e) * 1.2 - Math.abs(i) * 0.05; for (const s of [-1, 1]) { let n = 0; while (n < 9 && ok(y - 1.2, s * n * 1.4) && ok(y + 1.2, s * n * 1.4)) n++; sc += n === 9 ? 14 : n * 0.5; } if (sc > bs) { bs = sc; to = y; } }
+    const m = Math.round(to / 10) * 10; if (m) this.wrap(G, m); to -= m;
+    this.jaws = { o: [P[0] + F[0] * to, P[1] + F[1] * to], F: F.slice(), R: R.slice(), from: at + Math.abs(to), to: 1.75, gap: at + Math.abs(to), b0: Math.ceil(G.bar * 4), n: beats, last: 0, w, d: 22, hot: 0, slam: 0, t: 0, pushed: 0 };
+  }
+  // how far off somebody can be put, that way, without being put inside a wall
+  room(G, up) { const J = this.jaws; if (!J || J.gone) return 99; const y = this.place(G.P.p)[1]; return (up ? J.gap - y : J.gap + y) - 2.6; }
+  place(p) { const J = this.jaws, x = p[0] - J.o[0], y = p[1] - J.o[1]; return [x * J.R[0] + y * J.R[1], x * J.F[0] + y * J.F[1]]; }
+  spans(G) { const J = this.jaws; if (!J || J.gone) return []; const y = this.place(G.P.p)[1]; return [[J.gap - y, J.gap - y + J.d, { hot: J.hot }], [-J.gap - y - J.d, -J.gap - y, { hot: J.hot }]]; }
+  // out of it sideways, which is a way there was not
+  free(G) { const J = this.jaws; return !!J && G.a[1] > 0.4 && Math.abs(this.place(G.P.p)[0]) > J.w + 0.8; }
+  solid(G, out) {
+    const J = this.jaws; if (!J || J.gone) return; const [x, y] = this.place(G.P.p), m = 0.95, F = J.F, R = J.R; if (Math.abs(x) > J.w + m) return;
+    const dy = Math.abs(y) - (J.gap - m), dx = J.w + m - Math.abs(x); if (dy <= 0 || Math.abs(y) > J.gap + J.d + m) return;
+    if (G.a[1] > 0.5 && dx < dy) { const s = Math.sign(x) || 1; out(R[0] * s, R[1] * s, dx); } else { const s = -Math.sign(y) || 1; out(F[0] * s, F[1] * s, Math.min(dy, 1.5)); }
+  }
+  stops(G, x, y) { const J = this.jaws; if (!J || J.gone) return false; const [a, b] = this.place([x, y]); return Math.abs(a) < J.w && Math.abs(b) > J.gap && Math.abs(b) < J.gap + J.d; }
+  after(G, dt, dtr) {
+    for (const q of this.tags) q.t += dtr; this.tags = this.tags.filter((q) => q.t < q.secs && !(q.f && q.f.dead));
+    if (G.P.dash > 0 && this.was <= 0) this.taps++; this.was = G.P.dash;
+    const J = this.jaws; if (!J || J.gone) return; J.t += dt; J.hot = Math.max(0, J.hot - dtr * 5);
+    if (J.slam) {                                                          // shut, on nobody
+      J.slam += dt; J.gap = Math.max(0, J.to * (1 - (J.slam / 0.13) ** 2)); if (J.gap <= 0 && !J.shut) { J.shut = J.slam; J.hot = 1; G.ev('clang', { p: [J.o[0], J.o[1], G.level] }); G.ev('fell', { p: [J.o[0], J.o[1], G.level] }); }
+      if (J.shut && J.slam > J.shut + 0.32) { J.gone = true; G.score += 500; for (const y of [-11, -7, -3, 3, 7, 11]) G.ev('rubble', { p: [J.o[0] + J.F[0] * y, J.o[1] + J.F[1] * y, G.level], pts: y === 3 ? 500 : 0 }); }
+      return;
+    }
+    // a stride to the beat, like everybody else
+    const b = G.bar * 4 - J.b0, n = clamp(Math.floor(b), 0, J.n), q = b < 0 ? 0 : smooth(0, 0.4, b - Math.floor(b)); if (n > J.last && n <= J.n) { J.last = n; J.hot = 0.55; if (J.gap > J.to + 0.05) G.ev('press', { p: G.P.p.slice(), n: n / J.n }); }
+    J.gap = lerp(J.from, J.to, clamp((n - 1 + q) / J.n, 0, 1));
+    // it is not particular about who else is in the way
+    for (const f of G.foes) if (!f.dead && f.t > 0) { const [x, y] = this.place(f.p); if (Math.abs(x) < J.w + f.R * 0.4 && Math.abs(y) > J.gap - f.R * 0.2 && Math.abs(y) < J.gap + J.d) { f.dead = true; G.ev('crushed', { p: f.p.slice(), f }); } }
+    if (J.push) { J.pushed += dt; const s = Math.sign(this.place(G.P.p)[0]) || 1; G.P.p[0] += J.R[0] * s * 13 * dt; G.P.p[1] += J.R[1] * s * 13 * dt; }
+    if (this.free(G) || J.pushed > 2.4) J.slam = 1e-3;
+  }
 }
 
 // ================================================================ The Old Order

@@ -120,7 +120,7 @@ export class Sound {
     this.heat += (clamp((G.foes.length + G.bolts.length * 0.25) / 11, 0, 1) - this.heat) * Math.min(1, dt * 0.5);
     const L = G.quiet ? 0.6 : 1, h = this.heat, II = smooth(1.08, 1.8, vd), III = smooth(2.1, 2.95, vd), IV = smooth(3.05, 3.85, vd);
     // Part II is played with the drums on, on a page or a line; and once you have been above a place you go on hearing a little of what it sounded like from there
-    const II_ = G.law && G.law.kind !== 'nought' ? 1 : 0, kept = II_ && G.law.known ? 1 : 0, up = Math.max;
+    const II_ = G.law && G.law.kind !== 'nought' && !G.law.plain ? 1 : 0, kept = II_ && G.law.known ? 1 : 0, up = Math.max;
     set(P.piano.gain, (1.15 - 0.77 * III) * L); set(P.wood.gain, up(II, 0.4 * II_) * (1.05 - 0.68 * III) * L * pt); set(P.strings.gain, up(0.86 * III, 0.34 * kept) * L * pt); set(P.pulse.gain, up(smooth(2.2, 2.95, vd) * (0.85 + 0.75 * h), II_ * (0.42 + 0.45 * h)) * L * pt); set(P.lead.gain, up(smooth(2.3, 3, vd) * (1 + 0.15 * h), 0.26 * kept) * L * pt); set(P.choir.gain, up(0.8 * IV, 0.16 * kept) * L * pt); set(P.glass.gain, up(0.85 * IV, 0.12 * kept) * L * pt); set(this.drums.gain, up(smooth(2.1, 2.9, vd), 0.8 * II_) * L * pt);
     set(this.wet.gain, 0.04 + 0.16 * smooth(1.9, 3, vd) + 0.20 * smooth(3, 4, vd)); set(this.tone_.frequency, lerp(lerp(4200, 9000, smooth(1, 2, vd)), 18000, smooth(2, 3, vd)) * (1 - 0.86 * slow) * lerp(0.08, 1, pt), 0.09);
     const mv = clamp(Math.abs(G.vdv) / 0.45, 0, 1); set(this.fold.gain, G.quiet ? 0 : 0.17 * mv, 0.10); const f = hz((this.root || 41) + 12 * (vd - 1)); set(this.f1.frequency, f, 0.04); set(this.f2.frequency, f * 1.4983, 0.04); set(this.flp.frequency, 180 * Math.pow(1.9, vd), 0.06); set(this.fbp.frequency, 130 * Math.pow(2.1, vd), 0.06);
@@ -128,7 +128,7 @@ export class Sound {
     if (!this.sec) this.section(now + 0.2);
     // something has gone wrong, or come right again: the tune turns at the next bar line
     else if (this.dark !== this.sec.dark && this.bank[this.dark ? 'd' : 'a']) { const t = this.sec.t + Math.ceil((now + 0.2 - this.sec.t) / this.BAR) * this.BAR; if (t < this.next) { this.leave(t); this.next = t; this.n = 0; } }
-    const other = !!(G.law && G.law.kind !== 'nought'); if (other !== this.other) { this.other = other; this.n = 0; }
+    const other = !!(G.law && G.law.kind !== 'nought' && !G.law.plain); if (other !== this.other) { this.other = other; this.n = 0; }
     if ((this.hold && now > this.hold - 0.3) || (this.hush && !G.law)) { this.hold = 0; this.hush = false; const t = this.sec.t + Math.ceil((now + 0.25 - this.sec.t) / this.BAR) * this.BAR; this.section(t); }      // the tape has run back to where it began
     if (now > this.next - 0.25) { if (now < (this.hold || 0)) { const L = this.sec; this.hush = true; this.section(Math.max(this.next, now + 0.02)); this.hush = false; this.sec.src = L.src; } else this.section(Math.max(this.next, now + 0.02)); }
     // in Pointland there is nothing to hear but whether something is here
@@ -159,6 +159,11 @@ export class Sound {
       case 'graze': if (this.lim('graze', 0.07)) this.hit('brush', 0, 0.16, { pan, rate: 1.7 }); break;
       case 'hurt': this.hit('boom', 0, 1.0, { rate: 1.1 }); this.hit('low', 0, 0.8, { rate: 0.9 }); this.osc({ f: 98, glide: 66, d: 0.6, type: 'sawtooth', g: 0.20, a: 0.01, lp: 620, lpTo: 120 }); this.osc({ f: 104, glide: 62, d: 0.6, type: 'sawtooth', g: 0.18, a: 0.01, lp: 620, lpTo: 120 }); this.air({ d: 0.3, f: 1500, f2: 220, type: 'lowpass', g: 0.32 }); break;
       case 'dead': this.hit('boom', 0, 1.0, { rate: 0.85 }); this.osc({ f: 147, glide: 29, d: 2.4, type: 'triangle', g: 0.34, a: 0.02, lp: 900, lpTo: 90 }); this.air({ d: 1.6, f: 1700, f2: 90, type: 'lowpass', g: 0.36 }); [3, 2, 1, 0].forEach((i, k) => this.hit('piano', this.note(i, -12), 0.5 - 0.06 * k, { t: t + 0.35 + k * 0.34 })); break;
+      case 'about': this.hit('tap', 0, 0.5, { rate: 1.7 }); this.hit('brush', 0, 0.22, { rate: 1.8 }); break;
+      case 'through': this.hit('paper', 0, 0.7, { rate: 1.2 }); this.hit('mid', 0, 0.4); break;
+      case 'crushed': this.hit('paper', 0, 0.8, { rate: 0.7 }); this.hit('mid', 0, 0.7, { rate: 0.6 }); break;
+      case 'press': this.hit('boom', 0, 0.45 + 0.4 * e.n, { rate: 0.8 + 0.25 * e.n }); this.hit('low', 0, 0.3 + 0.3 * e.n, { rate: 0.7 }); break;
+      case 'rubble': if (this.lim('rubble', 0.02)) { this.hit('paper', 0, 0.5, { rate: 0.6 + 0.3 * this.r() }); this.hit('mid', 0, 0.35, { rate: 0.7, t: t + 0.05 * this.r() }); } break;
       case 'dash': this.air({ d: 0.34, f: 420, f2: 1500, q: 0.9, g: 0.16, a: 0.08 }); break;
       case 'pulse': [0, 2, 5].forEach((i, j) => this.hit('glass', this.note(i, 12), 0.34 - 0.05 * j, { t: t + j * 0.05, pan: (j - 1) * 0.5 * W })); this.hit('boom', 0, 0.55); break;
       case 'arrive': if (!e.yours) this.hit('glass', this.root + 24, 0.30); break;

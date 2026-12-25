@@ -125,7 +125,7 @@ LAWS.thread = {
     for (let i = 0; i <= n; i++) { const w = place(K.mid - K.dir * K.len * (0.5 - i / n)), k = i / n, r = 1.25 * (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, 0.18 + k * 1.1))), B = [w[0], w[1], h + 0.25 * Math.sin(G.real * 5 - i * 0.7), r]; if (A) rod(S, A, B, A[3], r, 14, o); A = B; }
     const e = place(K.mid - (K.dir * K.len) / 2), q = [0, 0, 0, 1]; P.body.nucleus.add(e[0], e[1], h, 1.15, 1.15, 1.15, q, Math.min(1, K.f.flash), 3, 2, 1);
   },
-  over(L, G, O, P, u, tau) {
+  over(L, G, O, P, u, tau, dtr) {
     const K0 = L.king, pg = smooth(1.93, 1.99, G.vd) * (1 - smooth(0.05, 0.3, tau)); if (K0 && pg > 0.02) {
       const g = O.g, s1 = pageView(O.W, O.H).s, page = tau < 0.03, at = (s) => { const w = place(s); return P.project(w[0], w[1], G.level, page); }; g.save(); g.globalAlpha = pg; g.lineJoin = 'round';
       for (const [wd, col] of [[2.9, css(INK)], [2.45, css(K0.f.flash > 0.4 ? [200, 90, 70] : [196, 186, 192])]]) { g.strokeStyle = col; g.lineWidth = wd * s1; g.beginPath(); for (let i = 0; i <= 40; i++) { const p = at(K0.mid + K0.len * (i / 40 - 0.5)); if (!p) continue; if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); } g.stroke(); }
@@ -135,39 +135,89 @@ LAWS.thread = {
     const g = O.g, k = L.k, S = L.S, sg = L.sg, s1 = pageView(O.W, O.H).s, C = P.project(G.P.p[0], G.P.p[1], G.P.p[2], true) || [O.W / 2, O.H / 2], cx = lerp(P.lineX || O.W / 2, C[0], smooth(0, 0.6, k)), cy = C[1], st = 0.75, reach = Math.min(S / 2 - 1, lerp(58, S / 2, smooth(0.1, 0.8, k))), N = Math.ceil(reach / st);
     const hd = (v) => place(L.s + sg * v)[2] + (sg < 0 ? Math.PI : 0), X = new Float32Array(2 * N + 1), Y = new Float32Array(2 * N + 1), H = new Float32Array(2 * N + 1), h0 = hd(0), t0 = Math.atan2(Math.sin(h0 - G.psi), Math.cos(h0 - G.psi)) * k; H[N] = t0;
     for (const z of [1, -1]) { let x = 0, y = 0, t = t0, p = h0; for (let i = 1; i <= N; i++) { const q = hd(z * i * st), d = Math.atan2(Math.sin(q - p), Math.cos(q - p)) * k, m = t + d / 2; x += z * st * Math.sin(m); y += z * st * Math.cos(m); t += d; p = q; X[N + z * i] = x; Y[N + z * i] = y; H[N + z * i] = t; } }
-    const off = L.hop > 0 ? L.side * CELL * L.hop * L.hop : 0, at = (v, q = 0) => { const a = clamp(v / st + N, 0, 2 * N - 0.001), i = Math.floor(a), f = a - i, h = H[i]; q = q * sg + off * (1 - k); return [cx + (X[i] + (X[i + 1] - X[i]) * f + Math.cos(h) * q) * s1, cy - (Y[i] + (Y[i + 1] - Y[i]) * f - Math.sin(h) * q) * s1, h]; };
-    const fade = (v) => lerp(1 - smooth(34, 56, Math.abs(v)), 1, smooth(0.35, 0.95, k)); g.save();
-    L.spot = (p) => { const [s, q] = along(clamp(p[0], -HALF, HALF), clamp(p[1], -HALF, HALF)), v = L.u(s); if (Math.abs(v) > reach) return null; const o = at(v, q * k); return [o[0] + 24 * (1 - k), o[1]]; }; g.globalAlpha = vis; g.lineJoin = 'round';
-    // the two hedges that keep everyone in his place; on the bare line there is nothing to be seen of them
-    const w = CELL / 2 - 0.75, wall = smooth(0.02, 0.22, k) * 0.9 + 0.1 * L.known;
-    for (const q of [-w, w]) { g.strokeStyle = css(INK, 0.85 * wall); g.lineWidth = 1.3; for (let a = -N; a < N; a += 24) { g.globalAlpha = vis * fade(a * st); g.beginPath(); for (let i = a; i <= Math.min(N, a + 24); i += 2) { const p = at(i * st, q); if (i === a) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); } g.stroke(); } }
-    if (wall > 0.3) { g.strokeStyle = css([110, 120, 84], 0.5 * wall); g.lineWidth = 1; g.globalAlpha = vis; g.beginPath(); for (let i = -N; i < N; i += 2) for (const q of [-1, 1]) { const a = at(i * st, q * w), b = at((i + 0.9) * st, q * (w + 0.72)); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke(); }
+    // On the line everything is a bar right across it, as it was in Lineland. A lane is as wide as the space between two hedges; b is how
+    // much of a line it still is, and the lanes on the other side of the hedge stand closer while it is one.
+    const b = 1 - smooth(0.10, 0.50, k), m = 1 - b, wc = CELL / 2 - 0.75, w = lerp(P.band / s1, wc, smooth(0.04, 0.6, k)), far = lerp(0.5, 1, smooth(0, 0.6, k)), lat = (q) => (Math.abs(q) <= wc ? (q * w) / wc : Math.sign(q) * (w + (Math.abs(q) - wc) * far));
+    const off = L.hop > 0 ? L.side * lat(CELL) * L.hop * L.hop * (1 - k) : 0, at = (v, q = 0, o = off) => { const a = clamp(v / st + N, 0, 2 * N - 0.001), i = Math.floor(a), f = a - i, h = H[i]; q = q * sg + o; return [cx + (X[i] + (X[i + 1] - X[i]) * f + Math.cos(h) * q) * s1, cy - (Y[i] + (Y[i + 1] - Y[i]) * f - Math.sin(h) * q) * s1, h]; };
+    const fade = (v) => lerp(1 - smooth(34, 56, Math.abs(v)), 1, smooth(0.35, 0.95, k)), strip = (v0, v1, q) => { const n = Math.max(1, Math.ceil((v1 - v0) / (k < 0.005 ? 200 : 1.5))); g.beginPath(); for (let i = 0; i <= n; i++) { const p = at(v0 + ((v1 - v0) * i) / n, -q); if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); } for (let i = n; i >= 0; i--) { const p = at(v0 + ((v1 - v0) * i) / n, q); g.lineTo(p[0], p[1]); } g.closePath(); }; g.save();
+    L.spot = (p) => { const [s, q] = along(clamp(p[0], -HALF, HALF), clamp(p[1], -HALF, HALF)), v = L.u(s); if (Math.abs(v) > reach) return null; const o = at(v, lat(q) * k); return [o[0] + (P.band + 24) * b, o[1]]; }; g.globalAlpha = vis; g.lineJoin = 'round';
+    // who is there, and how much of it is yours
+    const them = []; let hi = reach, lo = -reach; for (const f of G.foes) { if (f.dead || f.ts === undefined || f.grow < 0.05 || f.king) continue; const v = L.u(f.ts); if (Math.abs(v) > reach) continue; them.push([v, f]); if (f.grow > 0.5) { if (v > 0) hi = Math.min(hi, v - f.R * 0.94); else lo = Math.max(lo, v + f.R * 0.94); } }
+    const K = L.king; if (K) { const u0 = L.u(K.mid); if (u0 > 0) hi = Math.min(hi, u0 - K.len / 2); else lo = Math.max(lo, u0 + K.len / 2); }
+    const Rm = (O.room ||= [hi, lo]), ease = (q, to, out) => q + (to - q) * (1 - Math.exp(-dtr * (out ? 11 : 60))); Rm[0] = clamp(ease(Rm[0], hi, hi > Rm[0]), 0, reach); Rm[1] = clamp(ease(Rm[1], lo, lo < Rm[1]), -reach, 0);
+    if (b > 0.01) {
+      g.globalAlpha = vis * b; g.fillStyle = '#e6e2d2'; strip(-reach, reach, w); g.fill(); g.fillStyle = '#fffff8'; strip(Rm[1], Rm[0], w); g.fill();
+      const r = Math.min(reach, 40); for (const five of [0, 1]) { g.strokeStyle = css([138, 134, 118], five ? 0.42 : 0.26); g.lineWidth = 0.8; g.beginPath(); for (let n = Math.ceil((L.s - r) / 2); n * 2 < L.s + r; n++) { if ((((n % 5) + 5) % 5 === 0) !== !!five) continue; const v = sg * (n * 2 - L.s), a = at(v, -w), c = at(v, w), l = five ? 1 : 7 / (2 * w * s1); g.moveTo(a[0], a[1]); g.lineTo(a[0] + (c[0] - a[0]) * l, a[1] + (c[1] - a[1]) * l); if (!five) { g.moveTo(c[0], c[1]); g.lineTo(c[0] + (a[0] - c[0]) * l, c[1] + (a[1] - c[1]) * l); } } g.stroke(); }
+    }
+    // the two hedges that keep everyone in his place; on the bare line they are only its edges
+    const wall = smooth(0.02, 0.22, k);
+    for (const q of [-w, w]) { g.strokeStyle = css(INK, 0.8); g.lineWidth = 1.3; for (let a = -N; a < N; a += 24) { g.globalAlpha = vis * fade(a * st); g.beginPath(); for (let i = a; i <= Math.min(N, a + 24); i += 2) { const p = at(i * st, q); if (i === a) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); } g.stroke(); } }
+    if (wall > 0.3) { g.strokeStyle = css([110, 120, 84], 0.5 * wall); g.lineWidth = 1; g.globalAlpha = vis; g.beginPath(); for (let i = -N; i < N; i += 2) for (const q of [-1, 1]) { const a = at(i * st, q * w), c = at((i + 0.9) * st, q * (w + 0.72)); g.moveTo(a[0], a[1]); g.lineTo(c[0], c[1]); } g.stroke(); }
     // the thread itself
-    g.globalAlpha = vis; g.strokeStyle = css([168, 38, 29], lerp(0.10, 0.34, k)); g.lineWidth = 1; g.setLineDash([3, 5]); g.beginPath(); for (let i = -N; i <= N; i += 2) { const p = at(i * st); if (i === -N) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); } g.stroke(); g.setLineDash([]);
-    const body = (p, f, a, q = 0) => { const r = f.R * s1, rot = p[2] + (f.dirH !== undefined && f.dirOf < 0 ? Math.PI : 0), sq = lerp(0.42, 1, smooth(0, 0.3, k) + (q ? 1 : 0)); g.globalAlpha = vis * a; g.beginPath(); gon(f.n).forEach(([x, y], i) => { const X0 = x * r * sq, Y0 = y * r, c = Math.cos(rot), z = Math.sin(rot), px = p[0] + X0 * c + Y0 * z, py = p[1] + X0 * z - Y0 * c; if (i) g.lineTo(px, py); else g.moveTo(px, py); }); g.closePath(); g.fillStyle = f.flash > 0.4 ? css([168, 38, 29], 0.8) : css([222, 214, 218], 1); g.fill(); g.strokeStyle = css(INK, 0.95); g.lineWidth = 1.5; g.stroke(); g.fillStyle = css([60, 24, 20]); g.beginPath(); g.arc(p[0], p[1], r * 0.26, 0, TAU); g.fill(); };
+    if (m > 0.01) { g.globalAlpha = vis * m; g.strokeStyle = css([168, 38, 29], lerp(0.10, 0.34, k)); g.lineWidth = 1; g.setLineDash([3, 5]); g.beginPath(); for (let i = -N; i <= N; i += 2) { const p = at(i * st); if (i === -N) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); } g.stroke(); g.setLineDash([]); }
+    // a bar across the line, or (z = 1) the figure it was a cut through, or anything between
+    const body = (p, f, a, z) => {
+      const r = f.R * s1 * lerp(0.94 * (0.3 + 0.7 * clamp(f.hp / f.hpMax, 0, 1)), 1, z), rot = p[2] + (f.dirH !== undefined && f.dirOf < 0 ? Math.PI : 0), c = Math.cos(rot), n = Math.sin(rot), R = rays(f.n), hot = Math.min(1, f.flash), W = w * s1; g.globalAlpha = vis * a; g.beginPath();
+      if (z > 0.97) gon(f.n).forEach(([x, y], i) => { const X0 = x * r, Y0 = y * r, px = p[0] + X0 * c + Y0 * n, py = p[1] + X0 * n - Y0 * c; if (i) g.lineTo(px, py); else g.moveTo(px, py); });
+      else for (let i = 0; i < R.length; i++) { const t = (i / R.length) * TAU, x = Math.sin(t), y = Math.cos(t), q = Math.max(Math.abs(x), Math.abs(y)), x0 = lerp((x / q) * W, x * R[i] * f.R * s1, z), y0 = lerp((y / q) * r, y * R[i] * r, z), px = p[0] + x0 * c + y0 * n, py = p[1] + x0 * n - y0 * c; if (i) g.lineTo(px, py); else g.moveTo(px, py); }
+      g.closePath(); g.fillStyle = css(mixc(mixc(INK, [150, 143, 128], hot * 0.6), hot > 0.4 ? [188, 84, 70] : [222, 214, 218], z)); g.fill(); if (z > 0.05) { g.strokeStyle = css(INK, 0.95 * z); g.lineWidth = 1.5; g.stroke(); g.fillStyle = css([60, 24, 20], z); g.beginPath(); g.arc(p[0], p[1], r * 0.26, 0, TAU); g.fill(); }
+      if (z < 0.95) { const e = W * 0.66; g.strokeStyle = css([255, 249, 232], 1 - z); g.lineWidth = Math.max(2.4, r * 0.2); g.beginPath(); g.moveTo(p[0] - e * c, p[1] - e * n); g.lineTo(p[0] + e * c, p[1] + e * n); g.stroke(); }
+    };
     // what is on the other side of the hedge, once you know there is another side
     if (L.known && k < 0.5 && L.hop <= 0) {
       const a0 = (0.5 - k) * 0.95, seen = new Set(); for (let v = -44; v <= 44; v += CELL * 0.9) seen.add(place(L.s + sg * v)[3]);
-      for (const c of seen) for (let e = 0; e < 4; e++) { if (!c.wall[e] || c[e] < 0) continue; for (const f of G.foes) { if (f.dead || f.ts === undefined || f.king || place(f.ts)[3].i !== c[e]) continue; const [s, q] = along(f.g[0], f.g[1], c), v = L.u(s); if (Math.abs(v) > 46 || Math.abs(q) > CELL * 1.5 || Math.abs(q) < CELL / 2) continue; body(at(v, q), f, a0, q); } }
-      const K = L.king; if (K) { g.strokeStyle = css(INK, 0.35); g.lineWidth = 2.4 * s1 * 0.9; g.globalAlpha = vis * a0; for (const c of seen) for (let e = 0; e < 4; e++) { if (!c.wall[e] || c[e] < 0) continue; g.beginPath(); let on = false; for (let i = 0; i <= 4; i++) { const n = place(0) && c[e], M0 = CELLS(n), s = M0.s + (M0.len * i) / 4, inn = Math.abs(((s - K.mid + 1.5 * S) % S) - S / 2) < K.len / 2; const w0 = place(s), [z, q] = along(w0[0], w0[1], c), v = L.u(z); if (!inn || Math.abs(v) > 50 || Math.abs(q) > CELL * 1.6) { on = false; continue; } const p = at(v, q); if (on) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); on = true; } g.stroke(); } }
+      for (const c of seen) for (let e = 0; e < 4; e++) { if (!c.wall[e] || c[e] < 0) continue; for (const f of G.foes) { if (f.dead || f.ts === undefined || f.king || place(f.ts)[3].i !== c[e]) continue; const [s, q] = along(f.g[0], f.g[1], c), v = L.u(s); if (Math.abs(v) > 46 || Math.abs(q) > CELL * 1.5 || Math.abs(q) < CELL / 2) continue; body(at(v, lat(q)), f, a0, 1); } }
+      if (K) { g.strokeStyle = css(INK, 0.35); g.lineWidth = 2.4 * s1 * 0.9; g.globalAlpha = vis * a0; for (const c of seen) for (let e = 0; e < 4; e++) { if (!c.wall[e] || c[e] < 0) continue; g.beginPath(); let on = false; for (let i = 0; i <= 4; i++) { const n = place(0) && c[e], M0 = CELLS(n), s = M0.s + (M0.len * i) / 4, inn = Math.abs(((s - K.mid + 1.5 * S) % S) - S / 2) < K.len / 2; const w0 = place(s), [z, q] = along(w0[0], w0[1], c), v = L.u(z); if (!inn || Math.abs(v) > 50 || Math.abs(q) > CELL * 1.6) { on = false; continue; } const p = at(v, lat(q)); if (on) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); on = true; } g.stroke(); } }
     }
-    for (const f of G.foes) { if (f.dead || f.ts === undefined || f.grow < 0.05 || f.king) continue; const v = L.u(f.ts); if (Math.abs(v) > reach) continue; const a = fade(v) * f.grow; if (a < 0.03) continue; f.dirOf = Math.cos(f.dirH - place(f.ts)[2]) * sg; body(at(v, (f.lat || 0) * G.a[1]), f, a); }
-    if (L.king) { const K = L.king, m = L.u(K.mid), h = K.len / 2, lo = Math.max(-reach, m - h), hi = Math.min(reach, m + h); if (hi > lo) { g.globalAlpha = vis; for (const [wd, col] of [[2.9, css(INK)], [2.45, css(K.f.flash > 0.4 ? [200, 90, 70] : [196, 186, 192])]]) { g.strokeStyle = col; g.lineWidth = wd * s1 * lerp(0.6, 1, k); g.lineCap = 'butt'; g.beginPath(); for (let v = lo; v <= hi; v += 1) { const p = at(v); if (v === lo) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); } g.stroke(); }
-      const nose = at(clamp(L.u(K.mid + K.dir * h), -reach, reach)), tail = at(clamp(L.u(K.mid - K.dir * h), -reach, reach)); g.fillStyle = css(INK); g.beginPath(); g.arc(nose[0], nose[1], 1.7 * s1, 0, TAU); g.fill(); g.fillStyle = css([168, 38, 29]); g.beginPath(); g.arc(tail[0], tail[1], 1.1 * s1, 0, TAU); g.fill(); } }
-    g.globalAlpha = vis; g.strokeStyle = css([168, 38, 29]); g.lineWidth = 2; g.beginPath(); for (const s of G.shots) if (s.s !== undefined) { const v = L.u(s.s); if (Math.abs(v) > reach) continue; const a = at(v - 1), b = at(v + 1); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
+    for (const [v, f] of them) { const past = v > 0 ? v - f.R > Rm[0] + 0.25 : v + f.R < Rm[1] - 0.25, a = fade(v) * f.grow * (past ? lerp(1, 0.4, b) : 1); if (a < 0.03) continue; f.dirOf = Math.cos(f.dirH - place(f.ts)[2]) * sg; body(at(v, lat((f.lat || 0) * G.a[1])), f, a, m); }
+    // the King: from the front a wall, from behind an open door
+    if (K) {
+      const u0 = L.u(K.mid), h = K.len / 2, v0 = Math.max(-reach, u0 - h), v1 = Math.min(reach, u0 + h), front = K.dir * sg, hot = Math.min(1, K.f.flash), wd = lerp(2 * w, 2.9, smooth(0.05, 0.5, k)), draw = (W, col, z0 = v0, z1 = v1) => { z0 = clamp(z0, -reach, reach); z1 = clamp(z1, -reach, reach); if (z1 - z0 < 0.05) return; g.strokeStyle = col; g.lineWidth = W * s1; g.lineCap = 'butt'; g.beginPath(); const n = Math.max(1, Math.ceil(z1 - z0)); for (let i = 0; i <= n; i++) { const p = at(z0 + ((z1 - z0) * i) / n); if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); } g.stroke(); };
+      if (v1 > v0) {
+        g.globalAlpha = vis; draw(wd, css(mixc(INK, [214, 70, 40], hot * 0.5 * b))); if (m > 0.01) { g.globalAlpha = vis * m; draw(2.45, css(hot > 0.4 ? [200, 90, 70] : [196, 186, 192])); }
+        const end = (z) => u0 + front * z * h; if (b > 0.01) { g.globalAlpha = vis * b; for (let i = 0; i < 5; i++) draw(wd * 0.72, css([255, 249, 232], 0.9 - i * 0.16), ...((q) => [Math.min(q, q - front * 0.22), Math.max(q, q - front * 0.22)])(end(1) - front * (0.7 + i * 0.75))); const q = end(-1), z = 2.2 + 0.4 * Math.sin(G.real * 9); draw(wd, css([198, 44, 32]), Math.min(q, q + front * z), Math.max(q, q + front * z)); }
+        if (m > 0.01) { g.globalAlpha = vis * m; const n = at(clamp(end(1), -reach, reach)), t = at(clamp(end(-1), -reach, reach)); g.fillStyle = css(INK); g.beginPath(); g.arc(n[0], n[1], 1.7 * s1, 0, TAU); g.fill(); g.fillStyle = css([168, 38, 29]); g.beginPath(); g.arc(t[0], t[1], 1.1 * s1, 0, TAU); g.fill(); }
+      }
+    }
+    // your fire
+    g.lineJoin = 'miter'; for (const s of G.shots) if (s.s !== undefined) { const v = L.u(s.s), d = s.d * sg; if (Math.abs(v) > reach) continue; if (b > 0.01) for (const [i, a] of [[0, 1], [1, 0.45], [2, 0.18]]) { const z = v - d * i * 0.62, p = at(z - d * 0.5, -w * 0.46), q = at(z), r = at(z - d * 0.5, w * 0.46); g.globalAlpha = vis * b * a; g.strokeStyle = css([168, 38, 29]); g.lineWidth = Math.max(2, 0.17 * s1); g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.lineTo(r[0], r[1]); g.stroke(); } if (m > 0.01) { const p = at(v - 1), q = at(v + 1); g.globalAlpha = vis * m; g.strokeStyle = css([168, 38, 29]); g.lineWidth = 2; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); } }
     // you
-    if (G.P.alive && !(G.P.inv > 0 && Math.floor(G.real * 13) % 2 && G.P.dash <= 0 && L.hop <= 0 && !G.god)) { const p = [cx, cy], t = H[N] + (L.fwd === false ? Math.PI : 0), r = s1 * 1.5, pt = [[0, 1.25], [0.28, 0.2], [1.15, -0.5], [1.1, -0.72], [0.25, -0.42], [0.45, -1.1], [0, -0.8], [-0.45, -1.1], [-0.25, -0.42], [-1.1, -0.72], [-1.15, -0.5], [-0.28, 0.2]]; g.beginPath(); pt.forEach(([x, y], i) => { const X0 = x * r, Y0 = y * r, px = p[0] + X0 * Math.cos(t) + Y0 * Math.sin(t), py = p[1] + X0 * Math.sin(t) - Y0 * Math.cos(t); if (i) g.lineTo(px, py); else g.moveTo(px, py); }); g.closePath(); g.fillStyle = css([252, 230, 224]); g.fill(); g.strokeStyle = css([168, 38, 29]); g.lineWidth = 1.7; g.stroke(); g.beginPath(); g.arc(p[0], p[1], s1 * 2.1, 0, TAU); g.lineWidth = 1; g.stroke(); }
+    const me = G.P; O.turn = (O.turn ?? 1) + ((me.fwd || 1) - (O.turn ?? 1)) * (1 - Math.exp(-dtr * 26));
+    if (me.alive && !(me.inv > 0 && Math.floor(G.real * 13) % 2 && me.dash <= 0 && L.hop <= 0 && !G.god)) {
+      if (b > 0.01) { const x = w * (1 - 0.12 * Math.max(0, me.dash / 0.42)), arrow = (z, a) => { g.globalAlpha = vis * b * a; g.fillStyle = css([168, 38, 29]); g.beginPath(); [[-0.95, -x], [0.1, -x], [1.15, 0], [0.1, x], [-0.95, x], [-0.35, 0]].forEach(([y, q], i) => { const p = at(z + y * O.turn, q, 0); if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); }); g.closePath(); g.fill(); }; if (me.dash > 0) for (const i of [3, 2, 1]) arrow(-me.dashDir[1] * i * 1.7, 0.30 - i * 0.07); arrow(0, 1); }
+      if (m > 0.01) { g.globalAlpha = vis * m; const p = [cx, cy], t = H[N] + (me.fwd < 0 ? Math.PI : 0), r = s1 * 1.5, pt = [[0, 1.25], [0.28, 0.2], [1.15, -0.5], [1.1, -0.72], [0.25, -0.42], [0.45, -1.1], [0, -0.8], [-0.45, -1.1], [-0.25, -0.42], [-1.1, -0.72], [-1.15, -0.5], [-0.28, 0.2]]; g.beginPath(); pt.forEach(([x, y], i) => { const X0 = x * r, Y0 = y * r, px = p[0] + X0 * Math.cos(t) + Y0 * Math.sin(t), py = p[1] + X0 * Math.sin(t) - Y0 * Math.cos(t); if (i) g.lineTo(px, py); else g.moveTo(px, py); }); g.closePath(); g.fillStyle = css([252, 230, 224]); g.fill(); g.strokeStyle = css([168, 38, 29]); g.lineWidth = 1.7; g.stroke(); g.beginPath(); g.arc(p[0], p[1], s1 * 2.1, 0, TAU); g.lineWidth = 1; g.stroke(); }
+    }
+    if (b > 0.01) { for (const q of O.fx.slivers) { const p = L.spot(q.p), z = 1 - q.t / q.life; if (!p) continue; const x = w * s1 * (0.4 + 0.6 * z), h = q.h * s1 * z; g.globalAlpha = vis * b * z; g.fillStyle = css(q.tone ? [168, 38, 29] : INK); g.fillRect(cx - x, p[1] - q.at * s1 - h / 2, x * 2, h); } if (O.fx.hurt > 0.02) { g.globalAlpha = vis * b; g.fillStyle = css([168, 38, 29], 0.42 * O.fx.hurt); strip(-reach, reach, w); g.fill(); } }
     g.restore();
   },
 };
+// how far it is from the middle of a figure to its edge, every way round
+const RAYS = new Map();
+function rays(n) {
+  let R = RAYS.get(n); if (R) return R; const P = gon(n); R = []; for (let i = 0; i < 32; i++) { const t = (i / 32) * TAU, dx = Math.sin(t), dy = Math.cos(t); let best = 1; for (let j = 0; j < P.length; j++) { const [ax, ay] = P[j], [bx, by] = P[(j + 1) % P.length], ex = bx - ax, ey = by - ay, D = dx * ey - dy * ex; if (Math.abs(D) < 1e-9) continue; const u = (ax * ey - ay * ex) / D, v = (ax * dy - ay * dx) / D; if (u > 0 && v >= -1e-6 && v <= 1 + 1e-6) { best = u; break; } } R.push(best); } RAYS.set(n, R); return R;
+}
 import { cellOf as CELLS } from '../laws.js';
+
+// ---------------------------------------------------------------- Lineland
+// The two walls, once there is a page for them to stand on: as wide as they are, and no wider.
+LAWS.lineland = {
+  over(L, G, O, P, u, tau) {
+    const J = L.jaws; if (!J || J.gone) return; const k = smooth(0.12, 0.32, u) * (1 - smooth(0.02, 0.2, tau)); if (k < 0.01) return; const g = O.g, at = (x, y) => P.project(J.o[0] + J.R[0] * x + J.F[0] * y, J.o[1] + J.R[1] * x + J.F[1] * y, G.level, true), half = P.slitPx || O.W;
+    g.save(); g.globalAlpha = k; g.beginPath(); g.rect(P.lineX - half, 0, half * 2, O.H); g.clip(); const jig = J.gap <= J.to + 0.02 && !J.slam ? Math.sin(G.real * 47) * 0.05 : 0;
+    for (const z of [1, -1]) {
+      const y0 = z * (J.gap + jig), y1 = z * (J.gap + J.d), c = [[-J.w, y0], [J.w, y0], [J.w, y1], [-J.w, y1]].map(([x, y]) => at(x, y)); if (c.some((q) => !q)) continue; g.beginPath(); c.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.closePath(); g.fillStyle = css(mixc(INK, [214, 70, 40], J.hot)); g.fill();
+      g.save(); g.clip(); g.strokeStyle = css([255, 249, 232], 0.26); g.lineWidth = 1.2; g.beginPath(); const x0 = Math.min(c[0][0], c[2][0]), x1 = Math.max(c[0][0], c[2][0]), a = Math.min(c[0][1], c[2][1]), b = Math.max(c[0][1], c[2][1]); for (let y = a; y < b + (x1 - x0); y += 9) { g.moveTo(x0, y); g.lineTo(x1, y - (x1 - x0)); } g.stroke(); g.restore();
+    }
+    g.restore();
+  },
+};
 
 // ---------------------------------------------------------------- Pointland
 // The whole window is the one place there is. As it opens it draws in to a line.
 const PAPER = [255, 255, 248], ROSE = [168, 38, 29];
 LAWS.nought = {
   over(L, G, O, P) {
-    const k = G.point; if (k < 0.002) return; const g = O.g, W = O.W, H = O.H, soft = O.calm ? 0.4 : 1, x = P.lineX || W / 2, w = lerp(5, W * 1.02, Math.pow(k, 0.8));
+    const k = G.point; if (k < 0.002) return; const g = O.g, W = O.W, H = O.H, soft = O.calm ? 0.4 : 1, x = P.lineX || W / 2, w = lerp(P.band || 46, W * 1.02, Math.pow(k, 0.8));
     let c = mixc(PAPER, INK, 0.9 * L.v * soft); c = mixc(c, ROSE, 0.86 * L.you * soft); c = mixc(c, [214, 96, 70], 0.5 * L.lit * (L.v > 0.3 ? 1 : 0.35)); L.dark = 1 - (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 255;
     g.fillStyle = css(c, smooth(0, 0.25, k)); g.fillRect(x - w, 0, w * 2, H); const ink = L.dark > 0.45 ? PAPER : INK, sz = Math.min(W * 0.112, 58), a = smooth(0.7, 1, k), T = (s, y, size, al, o = {}) => O.text(s, W / 2, y, size, css(o.col || ink, al * a), { align: 'center', flat: true, ...o });
     if (L.title > 0) { const t = smooth(0, 0.5, L.title) * smooth(0, 0.6, L.t); T('Part II', H * 0.40, sz * 0.5, t); T('Other Worlds', H * 0.40 + sz * 1.1, sz * 1.12, t); for (const [i, s] of ['O brave new worlds,', 'that have such people in them!'].entries()) T(s, H * 0.40 + sz * (2.1 + i * 0.52), sz * 0.4, 0.85 * t, { italic: true }); return; }

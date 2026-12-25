@@ -32,7 +32,8 @@ function frameFig() { const r = $('fig').getBoundingClientRect(); fig = { x: r.l
 // The title page has a window onto the flying valley. Beginning opens it to the whole screen.
 function window_() {
   const W = innerWidth, H = innerHeight, k = 1 - smoother(clip), c = $('gl');
-  if (k <= 0.0005) { if (c.style.clipPath) c.style.clipPath = ''; painter.shift = [0, 0]; return; }
+  if (k <= 0.0005) { if (c.style.clipPath) c.style.clipPath = ''; painter.shift = [0, 0]; ov.win = null; return; }
+  ov.win = [fig.x * k, fig.y * k, W - (W - fig.x - fig.w) * k, H - (H - fig.y - fig.h) * k];
   c.style.clipPath = `inset(${fig.y * k}px ${(W - fig.x - fig.w) * k}px ${(H - fig.y - fig.h) * k}px ${fig.x * k}px)`;
   painter.shift = [((fig.x + fig.w / 2) / W * 2 - 1) * k, (1 - (fig.y + fig.h / 2) / H * 2) * k];
 }
@@ -138,7 +139,7 @@ function tempo(dtr) {
 function advance(dtr, inp) {
   tempo(dtr); const dt = G.step(inp, dtr); G.dtLast = dt;
   if (D && !(ui.held && D.won && G.point <= 0 && !G.motion)) D.step(dt);
-  for (const e of G.events) { fx.event(e, G); sound.event(e, G); feel(e, G); if (e.type === 'kill') buzz(e); }
+  for (const e of G.events) { if (e.type === 'wrap') { painter.cx += e.d[0]; painter.cy += e.d[1]; } fx.event(e, G); sound.event(e, G); feel(e, G); if (e.type === 'kill') buzz(e); }
   G.events.length = 0; ratchet(G); fx.step(dt, dtr, G);
 }
 let buzzT = 0; function buzz(e) { if (input.touch && navigator.vibrate && e.big && performance.now() - buzzT > 200) { buzzT = performance.now(); navigator.vibrate(18); } }
@@ -146,7 +147,7 @@ let buzzT = 0; function buzz(e) { if (input.touch && navigator.vibrate && e.big 
 function tick(dtr) {
   if (state === 'title') { advance(dtr, pilot(dtr)); caption(); }
   else if (state !== 'pause') {
-    input.target = G.tide + G.pull; input.openW = G.a[3] > 0.25; input.span = G.span;
+    input.target = G.tide + G.pull; input.openW = G.a[3] > 0.25; input.span = G.span; input.line = G.P.fwd !== 0; input.locked = G.reach[0] === G.reach[1] && !(G.law && G.law.phi > 0);
     const inp = input.sample(dtr);
     ui.aiming = input.aiming() && G.a[1] > 0.3;
     if (state === 'play' && G.P.alive) { if (ui.aiming) { inp.aim = painter.aim(input.mouse.x, input.mouse.y, G); inp.pick = painter.pick(input.mouse.x, input.mouse.y, G); } } else { inp.mx = inp.my = inp.ws = inp.dial = inp.goto = 0; inp.dash = inp.fire = false; inp.wdrag = null; }
@@ -170,6 +171,7 @@ function loop(t) {
 try {
   const [, brush] = await Promise.all([loadModels(), loadBrush('assets/brush.webp')]);
   painter = new Painter($('gl'), { brush }, Q.has('q') ? +Q.get('q') : phone ? 1 : 2, phone); painter.adapt = !Q.has('q');
+  ui.lineX = () => painter.lineX - painter.band - 8;
   attract(); resize(); contents(); label(); addEventListener('resize', resize); new ResizeObserver(resize).observe(probe, { box: 'border-box' });   // (the notch can make itself known late)
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(frameFig);
   if (matchMedia('(pointer: coarse)').matches) input.setTouch(true);

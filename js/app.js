@@ -27,6 +27,9 @@ export function feel(e, G) {
     case 'kill': if (e.big) knock([['heavy', 1], ['soft', 0.8, 90], ['soft', 0.5, 180]]); else knock([['light', 0.6]], 70); break;
     case 'graze': knock([['light', 0.3]], 90); break;
     case 'dash': knock([['soft', 0.55]]); break;
+    case 'about': knock([['rigid', 0.4]]); break;
+    case 'through': knock([['rigid', 0.9], ['light', 0.5, 50]]); break;
+    case 'press': knock([['heavy', 0.35 + 0.5 * e.n]]); break;
     case 'bump': knock([['light', 0.5]], 120); break;
     case 'hurt': knock([['heavy', 1], ['rigid', 0.9, 70], ['heavy', 0.6, 150]]); break;
     case 'dead': case 'burst': knock([0, 1, 2, 3, 4, 5, 6].map((i) => ['heavy', 1 - i * 0.12, i * 110])); break;

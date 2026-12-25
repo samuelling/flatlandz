@@ -37,12 +37,13 @@ export class Overlay {
 
   draw(G, painter, fx, ui, dtr) {
     const g = this.g, W = this.W, H = this.H, tau = clamp(G.vd - 2, 0, 1), u = clamp(G.vd - 1, 0, 1), e = painter.e || 0;
-    this.painter = painter; this.G = G;
+    this.painter = painter; this.G = G; this.fx = fx;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, W, H); g.lineJoin = 'round'; g.lineCap = 'butt';
     const k = (this.k = smooth(0.40, 0.66, tau)), fg = (this.fg = mixc(INK, CREAM, k)), red = (this.red = mixc(RED, HOT, k)), soft = (this.soft = mixc(GREY, [228, 222, 206], k));
     const own = G.law && G.law.strip;
+    if (u < 0.6 && !own && G.point < 0.98 && !(G.law && G.law.hides && G.law.hides(G))) this.lineland(G, painter, fx, u, dtr, 1 - e);
     if (!G.quiet && (own || !(G.law && G.law.hides && G.law.hides(G)))) {
-      if (u < 0.6) this.marey(G, painter, u, dtr, 1 - e);
+      if (u < 0.6 && !this.port) this.marey(G, painter, u, dtr, (1 - e) * smooth(3, 9, G.real)); else this.filled = 0;
       if (tau < 0.4 && e < 0.99 && !own) this.pageNotes(G, painter, u, tau, e);
       if (e > 0.01 && tau < 0.16) this.eye(G, painter, e * (1 - smooth(0.05, 0.16, tau)));
     } else this.filled = 0;
@@ -56,11 +57,37 @@ export class Overlay {
     this.edges(G, painter, u, tau, e);
     this.sight(G, painter, ui, tau, dtr);
     this.dial(G, ui, dtr);
+    this.teach(G, painter, ui, dtr);
     if (ui.bars) this.bars(ui.bars());
+  }
+
+  // ================================================================ what to do with your thumbs, shown where they go
+  // A stroke that shows the stroke: on a phone a ghost of the thumb, with keys a picture of the key.
+  teach(G, painter, ui, dtr) {
+    const k = G.teach; if (k !== this.tk) { this.tk = k; if (k) { this.ta = 0; this.tw = k; } } this.ta = clamp((this.ta || 0) + (k ? 1 : -2) * dtr * 3, 0, 1); if (this.ta < 0.01) return;
+    const g = this.g, W = this.W, H = this.H, S = this.safe, w = this.tw, q = (G.bar * 2) % 1, A = this.ta, touch = ui.touch, red = this.red, up = w === 'up' || w === 'flick' ? -1 : 1; g.save(); g.globalAlpha = A;
+    if (touch) {
+      const left = w === 'down' || w === 'up' || w === 'side', x = left ? Math.max(66, W * 0.2) + S.l : W - S.r - Math.max(62, W * 0.17), y = H - S.b - (this.port ? Math.max(110, H * 0.17) : 86), r = 38, e = (t) => 1 - (1 - t) ** 3;
+      const dot = (px, py, z, a) => { g.fillStyle = css(red, a); g.beginPath(); g.arc(px, py, z, 0, TAU); g.fill(); }, head = (px, py, dx, dy, z, a) => { g.fillStyle = css(red, a); g.beginPath(); g.moveTo(px + dx * z, py + dy * z); g.lineTo(px - dx * z * 0.5 - dy * z * 0.9, py - dy * z * 0.5 + dx * z * 0.9); g.lineTo(px - dx * z * 0.5 + dy * z * 0.9, py - dy * z * 0.5 - dx * z * 0.9); g.fill(); };
+      g.lineWidth = 1.6;
+      if (left) {
+        const t = e(clamp(q / 0.45, 0, 1)) * (1 - smooth(0.8, 1, q)), dx = w === 'side' ? 1 : 0, dy = w === 'side' ? 0 : up; g.strokeStyle = css(red, 0.5); g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
+        for (const z of [-1, 1]) head(x + dx * z * (r + 15), y + dy * z * (r + 15), dx * z, dy * z, 9, w === 'side' || z > 0 ? 0.55 + 0.45 * t : 0.18); const z = w === 'side' && G.bar * 2 % 2 >= 1 ? -1 : 1; dot(x + dx * z * t * 24, y + dy * t * 24, 17, 0.9);
+      } else if (w === 'tap') { const t = clamp(q / 0.7, 0, 1); dot(x, y, 19 - 5 * (1 - smooth(0, 0.16, q)), 0.9); g.strokeStyle = css(red, 0.8 * (1 - t)); g.lineWidth = 2.4; g.beginPath(); g.arc(x, y, 19 + 34 * e(t), 0, TAU); g.stroke(); }
+      else { const l = 104, t = e(clamp(q / 0.42, 0, 1)), a = 1 - smooth(0.6, 0.95, q), y0 = y + 34 * -up * -1, yy = y0 + up * l * t; const gr = g.createLinearGradient(0, y0, 0, yy); gr.addColorStop(0, css(red, 0)); gr.addColorStop(1, css(red, 0.75 * a)); g.strokeStyle = gr; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, yy); g.stroke(); dot(x, yy, 17, 0.9 * a); head(x, y0 + up * (l + 30), 0, up, 11, 0.4 + 0.6 * a); }
+      if (this.k < 0.3) this.text({ down: 'left thumb', up: 'left thumb', side: 'left thumb', tap: 'tap', flick: 'flick up' }[w], x, y + (w === 'flick' ? 74 : r + 42), 15, css(red, 0.9), { align: 'center', italic: true, flat: true });
+    } else {
+      const s = painter.project(G.P.p[0], G.P.p[1], G.P.p[2], true) || [W / 2, H / 2], name = { down: 'S', up: 'W', side: 'D', tap: 'space', flick: '2' }[w], tw = name.length > 1 ? 76 : 38, x = s[0] - painter.band - 46 - tw / 2, y = s[1] + (w === 'down' ? 60 : w === 'up' ? -60 : 0), t = smooth(0, 0.1, q) * (1 - smooth(0.3, 0.5, q));
+      g.strokeStyle = css(red, 0.9); g.lineWidth = 1.5; g.fillStyle = css([255, 255, 248], 0.95); g.beginPath(); g.roundRect(x - tw / 2, y - 19 + 3 * t, tw, 38, 6); g.fill(); g.stroke(); if (t < 0.9) { g.globalAlpha = A * (1 - t); g.beginPath(); g.moveTo(x - tw / 2 + 4, y + 23); g.lineTo(x + tw / 2 - 4, y + 23); g.stroke(); g.globalAlpha = A; } this.text(name, x, y + 7 + 3 * t, 20, css(red), { align: 'center', italic: true, flat: true });
+    }
+    g.restore();
   }
 
   // ================================================================ the dial, and the trace it writes
   dial(G, ui, dtr) {
+    const bare = G.law && G.law.bare; this.shown = bare && G.real < 0.5 ? 0 : clamp((this.shown ?? 1) + (bare ? -1 : 1) * dtr * 1.6, 0, 1); if (this.shown <= 0) return; this.g.globalAlpha = this.shown; this.dial_(G, ui, dtr); this.g.globalAlpha = 1;
+  }
+  dial_(G, ui, dtr) {
     // the scale itself can grow a nought, or a five
     const S = (this.span ||= G.span.slice()), sk = Math.min(1, dtr * 1.6); S[0] += (G.span[0] - S[0]) * sk; S[1] += (G.span[1] - S[1]) * sk;
     const g = this.g, R = this.rail, y = (v) => lerp(R.y0, R.y1, (v - S[0]) / (S[1] - S[0])), fg = this.fg, red = this.red, soft = this.soft, x = R.x, sz = this.phone ? 15 : 18;
@@ -163,7 +190,68 @@ export class Overlay {
     }
   }
 
-  // ================================================================ Lineland, after E. J. Marey's train timetable: the line now, and beside it every place its contents have been
+  // ================================================================ Lineland
+  // A line has no width. It is drawn out sideways until you can see it, as a printer pulls a proof of a rule, and whatever is on
+  // it is a bar as long as the stretch it takes up. Red is you. Past your two neighbours the light goes: nobody on a line can see
+  // beyond the next one along. And when the line opens into a page, each bar draws in to the outline it was a cut through.
+  lineland(G, painter, fx, u, dtr, vis) {
+    const al = vis * (1 - smooth(0.17, 0.36, u)) * (1 - smooth(0.02, 0.5, G.point)); if (al < 0.01) { this.room = null; return; }
+    const g = this.g, P = G.P.p, F = G.F, s = pageView(this.W, this.H).s, w = painter.band, o = painter.project(P[0], P[1], P[2], true); if (!o) return;
+    const cx = o[0], H = this.H, Y = (v) => o[1] - v * s, on = (p) => (p[0] - P[0]) * F[0] + (p[1] - P[1]) * F[1], m = smooth(0.015, 0.25, u), ext = H / s;
+    // who is where
+    const all = new Map(); let hi = ext, lo = -ext;
+    for (const [part, f, t] of painter.runs || []) {
+      if (part[0] === 'gyro' || !part.who) continue; const iv = lineCut(painter.bag, f, t, P[0], P[1], F, this.iv); if (!iv.length) continue;
+      let q = all.get(part.who); if (!q) all.set(part.who, (q = { bars: [], core: [] })); for (let i = 0; i < iv.length; i += 2) (part[0] === 'nucleus' ? q.core : q.bars).push([iv[i], iv[i + 1]]);
+    }
+    for (const [f, q] of all) if (!['ring', 'keep', 'shell', 'mantle', 'shard', 'sponge'].includes(f.type)) { const z = on(f.p), x = (f.p[0] - P[0]) * G.R[0] + (f.p[1] - P[1]) * G.R[1], r = f.R * f.s * 0.94, h = Math.sqrt(Math.max(0.02, r * r - x * x)); q.bars = [[z - h, z + h]]; q.core = [[z - h * 0.42, z + h * 0.42]]; }
+    const walls = (G.law && G.law.spans && G.law.spans(G)) || [];
+    for (const [f, q] of all) if (!f.leaving && f.grow > 0.5) for (const [a, b] of q.bars.length ? q.bars : q.core) if (a + b > 0) hi = Math.min(hi, a); else lo = Math.max(lo, b);
+    for (const [a, b] of walls) if (a + b > 0) hi = Math.min(hi, a); else lo = Math.max(lo, b);
+    const R = (this.room ||= [hi, lo]), ease = (q, to, out) => q + (to - q) * (1 - Math.exp(-dtr * (out ? 11 : 60))); R[0] = ease(R[0], hi, hi > R[0]); R[1] = ease(R[1], lo, lo < R[1]);
+    g.save(); if (this.win) { const [x0, y0, x1, y1] = this.win; g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip(); }
+    g.globalAlpha = al;
+    // the line is drawn from you outwards, the first time
+    const grown = G.quiet ? 1 : smooth(0, 0.7, G.real), top = Math.max(0, o[1] - H * grown), bot = Math.min(H, o[1] + H * grown);
+    g.fillStyle = '#e6e2d2'; g.fillRect(cx - w, top, w * 2, bot - top);
+    const yh = Math.max(top, Y(R[0])), yl = Math.min(bot, Y(R[1])); g.fillStyle = '#fffff8'; g.fillRect(cx - w, yh, w * 2, Math.max(0, yl - yh));
+    // the ground, which goes by as you move
+    const here = P[0] * F[0] + P[1] * F[1]; for (let y = Math.ceil((here - ext) / 2) * 2; y < here + ext; y += 2) { const q = Y(y - here); if (q < top || q > bot) continue; const five = Math.round(y / 2) % 5 === 0; g.fillStyle = css(GREY, five ? 0.42 : 0.26); if (five) g.fillRect(cx - w, q, w * 2, 0.8); else { g.fillRect(cx - w, q, 7, 0.8); g.fillRect(cx + w - 7, q, 7, 0.8); } }
+    // where something is about to throw itself
+    for (const f of G.foes) if (f.warn > 0 && f.present && !f.dead) { const z = on(f.p), a = Math.min(z, 0), b = Math.max(z, 0), k = 1 - ((G.bar * 4) % 1); g.fillStyle = css([236, 150, 40], (0.20 + 0.34 * f.warn) * (0.55 + 0.45 * k)); g.fillRect(cx - w, Y(b), w * 2, (b - a) * s); const d = z > 0 ? -1 : 1, n = Math.abs(z), x = w * 0.62; g.strokeStyle = css(INK, 0.30 + 0.5 * f.warn); g.lineWidth = Math.max(2, 0.15 * s); g.lineJoin = 'miter'; g.beginPath(); for (let i = 0; i < n; i += 3.2) { const v = ((i + G.real * 15) % n) * d + z, y = Y(v); if (Math.abs(v) < 1.6) continue; g.moveTo(cx - x, y + 0.55 * s * d); g.lineTo(cx, y); g.lineTo(cx + x, y + 0.55 * s * d); } g.stroke(); }
+    // your fire: smaller arrows, out of the large one
+    for (const q of G.shots) { const z = on([q.x, q.y]), d = Math.sign(q.vx * F[0] + q.vy * F[1]) || 1, x = w * 0.46, k = 0.5 * s * d; if (Math.abs(z) > ext) continue; g.lineJoin = 'miter'; for (const [i, a] of [[0, 1], [1, 0.45], [2, 0.18]]) { const y = Y(z - d * i * 0.62); g.strokeStyle = css(RED, a); g.lineWidth = Math.max(2, 0.17 * s); g.beginPath(); g.moveTo(cx - x, y + k); g.lineTo(cx, y); g.lineTo(cx + x, y + k); g.stroke(); } }
+    // them
+    for (const [f, q] of all) {
+      const z = on(f.p), L_ = q.bars.length ? q.bars : q.core, past = z > 0 ? Math.min(...L_.map((e) => e[0])) > R[0] + 0.25 : Math.max(...L_.map((e) => e[1])) < R[1] - 0.25, hot = Math.min(1, f.flash), lat = f.R * (f.type === 'shard' ? 0.42 : 1) * s, shake = f.warn > 0 ? Math.sin(G.real * 61 + f.id) * 2.4 * f.warn : 0;
+      g.globalAlpha = al * f.grow * (past ? 0.4 : 1); const col = mixc(mixc(INK, [214, 208, 210], m), [150, 143, 128], hot * 0.6);
+      for (const [a, b] of q.bars) { this.bar(cx + shake, Y(b), Y(a), w, lat, m); g.fillStyle = css(f.ping > 0.1 ? mixc(col, [150, 146, 134], f.ping) : col); g.fill(); if (m > 0.05) { g.strokeStyle = css(INK, m); g.lineWidth = 1.8; g.stroke(); } }
+      for (const [a, b] of q.core) { const y = (Y(a) + Y(b)) / 2, h = Math.abs(Y(a) - Y(b)); if (m < 0.98) { g.fillStyle = css(CREAM, 1 - m); g.fillRect(cx - w * 0.66 + shake, y - Math.max(1.4, h * 0.13), w * 1.32, Math.max(2.8, h * 0.26)); } if (m > 0.02) { g.fillStyle = css(INK, m); g.beginPath(); g.arc(cx + shake, y, h / 2, 0, TAU); g.fill(); } }
+    }
+    g.globalAlpha = al;
+    for (const [a, b, o2 = {}] of walls) { const y0 = Math.max(-20, Y(b)), y1 = Math.min(H + 20, Y(a)); g.fillStyle = css(mixc(INK, [214, 70, 40], o2.hot || 0)); g.fillRect(cx - w, y0, w * 2, y1 - y0); g.save(); g.beginPath(); g.rect(cx - w, y0, w * 2, y1 - y0); g.clip(); g.strokeStyle = css(CREAM, 0.26); g.lineWidth = 1.2; g.beginPath(); const e0 = a + b > 0 ? y1 : y0; for (let i = -2 * w; i < y1 - y0 + 2 * w; i += 9) { const y = a + b > 0 ? e0 - i : e0 + i; g.moveTo(cx - w, y); g.lineTo(cx + w, y - 2 * w); } g.stroke(); g.restore(); }
+    // what they throw
+    for (const b of G.bolts) { if (Math.abs((b.x - P[0]) * G.R[0] + (b.y - P[1]) * G.R[1]) > 1.2) continue; const z = on([b.x, b.y]), d = Math.sign(b.vx * F[0] + b.vy * F[1]) || 1, y = Y(z); g.fillStyle = css(INK, 0.14); g.fillRect(cx - w, Math.min(y, Y(z - d * 1.1)), w * 2, 1.1 * s); g.fillStyle = css(INK); g.fillRect(cx - w, y - 5, w * 2, 3); g.fillRect(cx - w, y + 2, w * 2, 3); }
+    // what is left of the last one
+    for (const q of fx.slivers) { const z = on(q.p) + q.at, k = 1 - q.t / q.life; g.fillStyle = css(q.tone ? RED : INK, k); g.fillRect(cx - w * (0.4 + 0.6 * k), Y(z) - (q.h * s * k) / 2, w * 2 * (0.4 + 0.6 * k), q.h * s * k); }
+    // you
+    const me = G.P; this.turn = (this.turn ?? 1) + ((me.fwd || Math.sign(Math.cos(me.head - G.psi)) || 1) - (this.turn ?? 1)) * (1 - Math.exp(-dtr * 26));
+    if (me.alive && !(me.inv > 0 && me.dash <= 0 && Math.floor(G.real * 13) % 2 && !G.god)) {
+      const k = this.turn * s, x = w * (1 - 0.12 * Math.max(0, me.dash / 0.42)), body = (z, a) => { const y = Y(z); g.globalAlpha = al * (1 - m) * a; g.fillStyle = css(RED); g.beginPath(); g.moveTo(cx - x, y + 0.95 * k); g.lineTo(cx - x, y - 0.1 * k); g.lineTo(cx, y - 1.15 * k); g.lineTo(cx + x, y - 0.1 * k); g.lineTo(cx + x, y + 0.95 * k); g.lineTo(cx, y + 0.35 * k); g.closePath(); g.fill(); };
+      if (me.dash > 0) for (const i of [3, 2, 1]) body(-me.dashDir[1] * i * 1.7, 0.30 - i * 0.07); body(0, 1);
+    }
+    if (G.law && G.law.tags) for (const q of G.law.tags) { const z = q.f ? on(q.f.p) : 0; if (Math.abs(z) > ext) continue; const y = Y(z), a = smooth(0.1, 0.5, q.t) * (1 - smooth(q.secs - 0.5, q.secs, q.t)) * (q.f && this.port ? smooth(this.safe.t + 96, this.safe.t + 130, y) : 1), sz = this.phone ? 20 : 24, d = q.f ? 1 : -1; g.globalAlpha = al * a; g.strokeStyle = css(q.f ? INK : RED, 0.8); g.lineWidth = 1; g.beginPath(); g.moveTo(cx + d * (w + 5), y); g.lineTo(cx + d * (w + 20), y); g.stroke(); this.text(q.text, cx + d * (w + 25), y + sz * 0.3, sz, css(q.f ? INK : RED), { italic: true, align: d > 0 ? 'left' : 'right', flat: true }); }
+    g.globalAlpha = al; if (fx.hurt > 0.02) { g.fillStyle = css(RED, 0.42 * fx.hurt); g.fillRect(cx - w, top, w * 2, bot - top); }
+    g.strokeStyle = css(INK, 0.75 * (1 - m)); g.lineWidth = 1.2; g.beginPath(); for (const z of [-1, 1]) { g.moveTo(cx + z * w, top); g.lineTo(cx + z * w, bot); } g.stroke();
+    g.restore();
+  }
+  // a bar the width of the line, or (m = 1) the round thing it was a cut through, or anything between
+  bar(cx, y0, y1, w, lat, m) {
+    const g = this.g, h = (y1 - y0) / 2, yc = (y0 + y1) / 2, r = Math.min(lat, Math.max(h, 1)); g.beginPath(); if (m < 0.01) { g.rect(cx - w, y0, w * 2, y1 - y0); return; }
+    for (let i = 0; i <= 28; i++) { const a = (i / 28) * TAU, c = Math.cos(a), z = Math.sin(a), q = Math.max(Math.abs(c), Math.abs(z)), x = cx + lerp((c / q) * w, c * r, m), y = yc + h * lerp(z / q, z, m); if (i) g.lineTo(x, y); else g.moveTo(x, y); } g.closePath();
+  }
+
+  // ================================================================ beside it, after E. J. Marey's train timetable: the line now, and beside it every place its contents have been
   marey(G, painter, u, dtr, vis) {
     const g = this.g, v = pageView(this.W, this.H), P = G.P.p, a = (1 - smooth(0.02, 0.5, u)) * vis, d = this.dpr, sp = this.port ? 34 : 62, H = this.c.height;
     const F = G.F, R = G.R, C = painter.centre(), cx = painter.lineX || this.W / 2, off = (P[0] - C[0]) * F[0] + (P[1] - C[1]) * F[1], yOf = (y) => (this.H / 2 - (y + off) * v.s) * d, al = (x, y) => (x - P[0]) * F[0] + (y - P[1]) * F[1], here = G.law && G.law.strip ? G.law.sg * G.law.s : P[0] * F[0] + P[1] * F[1], ext = this.H / v.s;      // places along the line are measured from you
@@ -191,19 +279,18 @@ export class Overlay {
     }
     if (a < 0.02) return;
     g.save(); g.globalAlpha = a; g.setTransform(1, 0, 0, 1, 0, 0);
-    const right = Math.round((cx - 9) * d), older = this.cols - this.head;
+    const right = Math.round((cx - painter.band - 1) * d), older = this.cols - this.head;
     g.drawImage(this.strip, 0, 0, Math.max(1, this.head), H, right - this.head, 0, Math.max(1, this.head), H);
     if (older > 0) g.drawImage(this.strip, this.head, 0, older, H, right - this.cols, 0, older, H);
     // it fades with age
     const gr = g.createLinearGradient(right - this.cols, 0, right, 0); gr.addColorStop(0, 'rgba(255,255,248,1)'); gr.addColorStop(0.5, 'rgba(255,255,248,0.5)'); gr.addColorStop(1, 'rgba(255,255,248,0)');
     g.globalAlpha = 1; g.fillStyle = gr; g.fillRect(right - this.cols - 1, 0, this.cols + 1, H);
     g.restore();
-    g.strokeStyle = css(INK, 0.32 * a); g.lineWidth = 0.7; g.beginPath(); for (const s of [-1, 1]) { g.moveTo(cx + s * 6.5, 0); g.lineTo(cx + s * 6.5, this.H); } g.stroke();
     if (G.point > 0) return;
     const sz = this.phone ? 13 : 15, yb = this.H - (this.port ? this.H * 0.30 : 22), A = a * smooth(2, 5, G.real);
     g.fillStyle = css([255, 255, 248], 0.85 * a);
-    const cap = 'the line, now'; this.text(cap, cx + 16, yb, sz, css(INK, 0.8 * A), { italic: true, flat: true });
-    for (let s = 4; s * sp < this.cols / d - 30; s += 4) { const x = cx - 9 - s * sp; g.strokeStyle = css(INK, 0.4 * A); g.beginPath(); g.moveTo(x, yb + 7); g.lineTo(x, yb + 12); g.stroke(); this.text(s === 4 ? '4 seconds ago' : String(s), x, yb, sz * 0.93, css(GREY, A), { align: 'center', flat: true, italic: s === 4 }); }
+    const cap = 'the line, now'; this.text(cap, cx + painter.band + 12, yb, sz, css(INK, 0.8 * A), { italic: true, flat: true });
+    for (let s = 4; s * sp < this.cols / d - 30; s += 4) { const x = cx - painter.band - s * sp; g.strokeStyle = css(INK, 0.4 * A); g.beginPath(); g.moveTo(x, yb + 7); g.lineTo(x, yb + 12); g.stroke(); this.text(s === 4 ? '4 seconds ago' : String(s), x, yb, sz * 0.93, css(GREY, A), { align: 'center', flat: true, italic: s === 4 }); }
   }
 
   // ================================================================ what an inhabitant of the page sees: one line, brighter where it is nearer
@@ -236,7 +323,7 @@ export class Overlay {
 
   // ================================================================ in the picture
   pops(G, painter, fx, tau) {
-    for (const q of fx.pops) { const s = G.law && G.law.spot ? G.law.spot(q.p) : painter.project(q.p[0], q.p[1], q.p[2], tau < 0.03); if (!s) continue; const a = 1 - smooth(q.life * 0.5, q.life, q.t); this.text(q.text, s[0], s[1] - 10 - q.t * 18, q.big ? 24 : 16, css(q.tone ? this.red : this.fg, a), { align: 'center' }); }
+    for (const q of fx.pops) { if (q.me) q.p = G.P.p.slice(); const s = G.law && G.law.spot ? G.law.spot(q.p) : painter.project(q.p[0], q.p[1], q.p[2], tau < 0.03); if (!s) continue; const a = 1 - smooth(q.life * 0.5, q.life, q.t), on = 1 - smooth(1.12, 1.4, G.vd); if (on > 0.5) { const z = q.text.length > 7 ? -1 : 1; this.text(q.text, painter.lineX + z * (painter.band + 9 + 10 * Math.min(1, q.t * 5)), s[1] + 6, q.big ? 24 : 18, css(q.tone ? this.red : this.fg, a), { align: z > 0 ? 'left' : 'right' }); continue; } this.text(q.text, s[0], s[1] - 10 - q.t * 18, q.big ? 24 : 16, css(q.tone ? this.red : this.fg, a), { align: 'center' }); }
   }
 
   offers(G, painter, ui, tau) {
@@ -293,7 +380,7 @@ export class Overlay {
   // how much is left of the big ones
   bars(list) {
     if (!list || !list.length) return;
-    const g = this.g, n = list.length, w = this.port ? this.W - 164 - this.safe.l - this.safe.r : Math.min(this.W * 0.36, 460), gap = 6, bw = (w - gap * (n - 1)) / n, x0 = this.port ? this.safe.l + 22 : this.W / 2 - w / 2, y = this.safe.t + (this.port ? 77 : 44), kp = smooth(0.12, 0.45, clamp(this.G.vd - 2, 0, 1));
+    const ln = this.port ? 1 - smooth(1.05, 1.3, this.G.vd) : 0, g = this.g, n = list.length, w = this.port ? lerp(this.W - 164 - this.safe.l - this.safe.r, this.painter.lineX - this.painter.band - 34 - this.safe.l, ln) : Math.min(this.W * 0.36, 460), gap = 6, bw = (w - gap * (n - 1)) / n, x0 = this.port ? this.safe.l + lerp(22, 14, ln) : this.W / 2 - w / 2, y = this.safe.t + (this.port ? lerp(77, 236, ln) : 44), kp = smooth(0.12, 0.45, clamp(this.G.vd - 2, 0, 1));
     if (kp > 0.01) { g.shadowColor = `rgba(30,20,30,${0.28 * kp})`; g.shadowBlur = 10 * this.dpr; g.fillStyle = `rgba(255,255,248,${0.93 * kp})`; g.fillRect(x0 - 14, y - 29, w + 28, 40); g.shadowBlur = 0; }
     this.text(list.label || 'the Bulge', x0 + w / 2, y - 11, 16, css(INK), { align: 'center', italic: true, flat: true });
     list.forEach((f, i) => { const q = f.dead ? 0 : clamp(f.hp / f.hpMax, 0, 1), x = x0 + i * (bw + gap); g.strokeStyle = css(INK, 0.4); g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + bw, y); g.stroke(); g.strokeStyle = css(RED); g.lineWidth = 4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + bw * q, y); g.stroke(); });

@@ -6,7 +6,8 @@
 import { clamp, lerp, smooth, TAU } from './core.js';
 import { RIM } from './land.js';
 import { SPONGE_D } from './sim.js';
-import { chase, hover, post, dart, swirl, worm, hang, away } from './minds.js';
+import { chase, hover, post, dart, swirl, worm, hang, away, march, lunge } from './minds.js';
+import { Lineland } from './laws.js';
 import { OTHER } from './other.js';
 
 const wait = (s) => (dt) => (s -= dt) <= 0, PI = Math.PI;
@@ -29,37 +30,40 @@ export const TOOLS = [
 
 // ================================================================ the plates
 export const PLATES = [
-  { no: 'I', name: 'Lineland', dim: 1, gentle: true, land: 'meadow', opts: { arch: [-29, 21] }, *run(d) {
-    const G = d.G;
+  { no: 'I', name: 'Lineland', dim: 1, gentle: true, land: 'meadow', opts: { arch: [-29, 21] }, law: (G) => new Lineland(G), *run(d) {
+    const G = d.G, L = G.law;
     G.reach = [1, 1];
-    yield 2.2;
-    d.say('One axis. Whatever you meet is a stretch of the line.', 5);
-    d.hint('W and S move you along the line. You fire by yourself.', 'Your left thumb moves you along the line, up and down. You fire by yourself.');
-    yield 1;
-    d.at('glome', { r: 25, hp: 20, v: 4 });
-    yield d.clear(9);
-    d.at('glome', { r: 24, hp: 14, v: 5 }); d.at('glome', { r: 28, hp: 14, v: 5, delay: 0.7 });
-    yield 2.6;
-    d.say('A line has two ends.', 4);
-    d.at('glome', { r: 23, a: PI, hp: 16, v: 5 }); d.at('glome', { r: 27, a: PI, hp: 16, v: 5, delay: 0.8 });
-    yield d.clear(10);
-    d.say('A ring, on a line, is two strokes.', 4);
-    d.at('ring', { r: 24, hid: 0, hp: 46, mind: chase({ v: 3.4, weave: 0 }) });
-    yield d.clear(9);
-    d.say('There is no going round anything here. Only through.', 4.5);
-    d.hint('Space rolls you through whatever is coming.', 'Tap to roll through whatever is coming.', 9);
-    yield 0.8;
-    d.at('shard', { r: 22, hp: 200, mind: dart({ first: 0.9, once: true }) }); d.at('shard', { r: 22, a: PI, hp: 200, delay: 2.4, mind: dart({ first: 0.9, once: true }) });
-    yield d.clear(10);
-    d.at('urchin', { r: 26, hp: 90, mind: hover({ d: 20 }), fire: { kind: 'aim', every: 1.35, first: 1.6, sp: 15 } });
-    yield d.clear(11);
-    d.say('And one shot goes through everything.', 4);
-    for (let i = 0; i < 12; i++) d.at('glome', { r: 22 + (i >> 1) * 1.2, a: i % 2 ? PI : 0, hp: 26, v: 4.4, delay: (i >> 1) * 0.5 });
-    yield d.clear(15);
-    yield 0.4;
-    d.say('Now the line turns out to be a slit in something wider.', 6);
-    G.foldTo(2, 7);
-    yield () => G.vd > 1.93;
+    // one from above, already on its way, and you are facing it
+    L.tag(null, 'you', 7); const a = d.one('u', { r: 15.5, R: 1.8, hp: 44, step: 3.7 }); L.tag(a, 'not you', 5);
+    yield d.any(() => a.dead, wait(6)); yield 0.35;
+    // one from below, and it waits there until you have turned round
+    const b = d.one('d', { r: 17, stop: 7.5, R: 1.6, hp: 16 }); yield 0.8;
+    G.teach = 'down'; d.hint('S, or the down arrow. You fire the way you last moved.', 'Left thumb down. You fire the way you last moved.', 90);
+    yield d.any(() => b.dead, wait(30)); G.teach = null; d.unhint(); L.armed = true;
+    d.say('A line has two ends.', 3.5);
+    yield* d.score('u.d.u.d.');
+    yield* d.score('uu.dd.ud');
+    yield* d.score('dduUd.du');
+    yield* d.score('ududDuuU');
+    yield d.clear(4); d.mend(9); yield 0.3;
+    // your fire does nothing to this one
+    d.hint('Shots glance off this one. Space goes through it.', 'Shots glance off this one. Tap, and go through it.', 90); G.teach = 'tap'; L.armed = false;
+    for (let i = 0, n = L.taps; i < 4; i++) { const f = d.one(i % 2 ? '?' : '!'); yield () => f.dead || f.gone; if (L.taps > n) break; yield 0.4; }
+    G.teach = null; d.unhint(); L.armed = true;
+    yield* d.score('dd.!.uud'); yield* d.score('.?.');
+    d.say('One shot goes through everything.', 3.5);
+    for (let i = 0; i < 9; i++) { d.one('u', { r: 21 + i * 2.5, R: 0.95, hp: 12 }); d.one('d', { r: 27 + i * 2.5, R: 0.95, hp: 12 }); }
+    yield d.beats(8); yield* d.score('!..?..');
+    yield d.clear(5); yield () => G.P.dash <= 0; d.mend(2); yield 0.25;
+    // and then the ends of it
+    L.close(G, 22, 12); yield d.beats(1); d.one('u', { r: 17 }); yield d.beats(2); d.say('There is no way round it. Not on a line.', 60); d.one('d', { r: 14 }); yield d.beats(2); d.one('u', { r: 11, hp: 8 }); yield d.beats(2);
+    G.reach = [1, 2]; G.freeTension = true; L.open = true; G.teach = 'flick'; d.hint('Press 2, or scroll up.', 'Flick up with your right thumb.', 60);
+    yield d.any(() => G.pull > 0.3 || G.vd > 1.2, wait(9)); G.teach = null; d.unhint(); d.unsay();
+    G.pull = 0; G.foldTo(2, 4.2); G.reach = [2, 2];
+    yield () => G.vd > 1.4; d.say('There is now.', 5); yield () => G.vd > 1.65; d.hint('Step aside.', 'Step aside.', 8); G.teach = 'side';
+    yield d.any(() => L.jaws.slam > 0, wait(3.8)); G.teach = null; d.unhint(); L.jaws.push = true;
+    yield () => L.jaws.gone; L.known = 1;
+    yield d.any(() => !G.motion, wait(3)); G.freeTension = false; yield 0.7;
   } },
 
   { no: 'II', name: 'Flatland', dim: 2, land: 'meadow', opts: { arch: [-29, 21] }, *run(d) {
@@ -331,7 +335,7 @@ export const PLATES = [
     G.reach = [1, 1]; G.foldTo(1, 7);
     yield () => G.vd < 1.5;
     const last = [];
-    for (let i = 0; i < 8; i++) last.push(d.at('glome', { r: 20 + (i >> 1) * 4.5, a: i % 2 ? PI : 0, hp: 24, hid: 0, R: 1.5, v: 1.5 + (i >> 1) * 0.15, weave: 0, delay: i * 0.12 }));
+    for (let i = 0; i < 8; i++) last.push(d.at('glome', { r: 20 + (i >> 1) * 4.5, a: i % 2 ? PI : 0, hp: 54, hid: 0, R: 1.7, v: 3.2, weave: 0, delay: i * 0.12 }));
     d.hearts = last;
     last[7].T = { ...last[7].T, label: 'the last of it' };
     yield () => last.every((f) => f.dead);
@@ -392,7 +396,7 @@ export class Director {
     if (G.hits === this.hits0) { G.score += 500; G.ev('clean', { pts: 500 }); }
     if (!p.law) yield 1.2;
   }
-  lawless() { const G = this.G; if (G.law && G.law.end) G.law.end(G); G.law = null; G.pace = 1; G.mute = false; G.tilt = [0, 0]; }
+  lawless() { const G = this.G; if (G.law && G.law.end) G.law.end(G); G.law = null; G.teach = null; G.pace = 1; G.mute = false; G.tilt = [0, 0]; }
 
   // Between plates the world shuts to a line, and opens again somewhere else: on a line, one
   // valley looks much like another.
@@ -492,11 +496,22 @@ export class Director {
   say(text, secs = 5) { this.ui.say(text, secs); }
   hint(keys, touch, secs = 8) { this.ui.hint(keys, touch, secs); }
   unhint() { this.ui.hint('', '', 0); }
+  unsay() { if (this.ui.hush) this.ui.hush('say'); }
   mark(d) { this.ui.mark(d); }
 
   // ---------------------------------------------------------------- the clock of the music
   // Until the n-th bar line from here. Part II is counted in bars: something arrives on every one, whether or not you are done with the last.
   bars(n = 1) { const G = this.G; let to = null; return () => { const b = G.bar; if (to === null || b > to + 3 || b < to - n - 2) to = Math.floor(b + 0.35) + n; return b >= to; }; }
+
+  beats(n = 1) { const G = this.G; let to = null; return () => { const b = G.bar * 4; if (to === null || b > to + 8 || b < to - n - 8) to = Math.floor(b + 0.35) + n; return b >= to; }; }
+  // A line is scored like a drum part, one sign to the beat: u from above and d from below, a capital for a long one, and ! or ? for
+  // one that throws itself at you.
+  one(c, o = {}) {
+    const G = this.G, big = c === 'U' || c === 'D', dart = '!?'.includes(c), room = (k) => (G.law && G.law.room ? G.law.room(G, k) : 99); let up = 'uU!'.includes(c); if (room(up) < 7) up = !up; if (room(up) < 7) return null; const at = this.polar(Math.min(o.r || 21.5, room(up)), up ? 0 : PI);
+    return G.spawn(dart ? 'shard' : 'glome', { at, h: G.P.p[2], enter: 0.12, hid: 0, R: o.R || (big ? 2.5 : dart ? 1.5 : 1.25), hp: o.hp || (big ? 42 : dart ? 10 : 12), mind: o.mind || (dart ? lunge(o) : march({ step: o.step || (big ? 2.4 : 3.4), stop: o.stop })) });
+  }
+  mend(n) { const P = this.G.P; if (P.alive && P.hp < P.hpMax) { P.hp = Math.min(P.hpMax, P.hp + n); this.G.ev('mend', { p: P.p.slice(), patch: true }); } }
+  *score(text, o) { for (const c of text) { if (c !== '.') this.one(c, o); yield this.beats(1); } }
 
   // ---------------------------------------------------------------- waiting
   clear(max = 20) { return (dt) => (max -= dt) <= 0 || !this.G.foes.some((f) => f.wave && !f.dead); }
