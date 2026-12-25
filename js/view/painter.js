@@ -4,16 +4,17 @@
 // The world is cut off above it, and below it lies the page itself, a sheet of paper that
 // sinks through the valley like a falling tide as the third axis opens.
 import * as THREE from '../../vendor/three.min.js';
-import { clamp, lerp, smooth, smoother, damp, rng, TAU, W_MAX, qAxis, qMul } from '../core.js';
+import { clamp, lerp, smooth, smoother, damp, rng, TAU, W_MAX, qAxis, qMul, gon } from '../core.js';
 import { L, HALFN, CORE, COLS, NC, RIM, STAKES, baseOf } from '../land.js';
 import { models, atlas } from './assets.js';
 import { Bag, slice } from '../slice.js';
 import * as S from './glsl.js';
+import { odd } from './odd.js';
 
 THREE.ColorManagement.enabled = false;
 const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const g2t = (x, y, h, o) => o.set(x, h, -y);
-const SLOTS = 2 * HALFN, FINE = 2 * CORE + 1;
+const SLOTS = 2 * HALFN, FINE = 2 * CORE + 1, MASK = 112;          // MASK: the page's memory, a cell to a unit
 
 // winter, summer, autumn
 const LOOK = [
@@ -50,6 +51,7 @@ const geoOf = (m) => {
   g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
   g.setAttribute('aN', new THREE.BufferAttribute(m.nor, 4, true));
   g.setAttribute('aC', new THREE.BufferAttribute(m.col, 4, true));
+  if (m.aU) g.setAttribute('aU', new THREE.BufferAttribute(m.aU, 2));
   g.setIndex(new THREE.BufferAttribute(m.idx, 1));
   return g;
 };
@@ -58,30 +60,35 @@ const geoOf = (m) => {
 class Swarm {
   constructor(P, model, cap, o = {}) {
     this.cap = cap; this.n = 0;
-    this.geo = instanced(geoOf(model), cap, { iP: 3, iS: 3, iQ: 4, iM: 4 });
+    const spec = { iP: 3, iS: 3, iQ: 4, iM: 4, ...(o.poly ? { iE: 4 } : {}) }, D = o.poly ? { POLY: 1 } : {}, D2 = { ...D, ...(o.orb ? { ORB: 1 } : {}) }; this.keys = Object.keys(spec); this.poly = !!o.poly;
+    this.geo = instanced(geoOf(model), cap, spec); this.all = [];
+    const keep = P.put; P.put = (...q) => { const m = keep.apply(P, q); this.all.push(m); return m; };
     const a = this.geo.attributes; this.P = a.iP.array; this.S = a.iS.array; this.Q = a.iQ.array; this.M = a.iM.array;
     const ex = { uIrid: { value: o.irid ?? 1 }, uTrans: { value: o.trans ?? 0.1 }, uGloss: { value: o.gloss ?? 0.5 }, uFlex: (this.flex = { value: 0 }) };
-    P.solid(P.paint, this.geo, S.BODY_V, S.BODY_F, ex, 0, o.orb ? { ORB: 1 } : {});
-    if (o.shadow !== false) P.put(P.shade, this.geo, P.mat(S.BODY_V, S.DEPTH_F, ex, { side: THREE.DoubleSide }));
-    if (o.line !== false) P.lines.push(P.put(P.paint, this.geo, P.mat(S.LINE_V, S.LINE_F, ex, { side: THREE.BackSide }), 1));
-    if (o.page !== false) P.caps(o.layer ?? 2, this.geo, S.BODY_V, S.BODY_F, ex);
+    P.solid(P.paint, this.geo, S.BODY_V, S.BODY_F, ex, 0, D2);
+    if (o.shadow !== false) P.put(P.shade, this.geo, P.mat(S.BODY_V, S.DEPTH_F, ex, { side: THREE.DoubleSide, defines: { ...D } }));
+    if (o.line !== false) P.lines.push(P.put(P.paint, this.geo, P.mat(S.LINE_V, S.LINE_F, ex, { side: THREE.BackSide, defines: { ...D } }), 1));
+    if (o.page !== false) P.caps(o.layer ?? 2, this.geo, S.BODY_V, S.BODY_F, ex, D);
     if (o.ghost) {
-      this.gn = 0; this.gg = instanced(geoOf(model), cap, { iP: 3, iS: 3, iQ: 4, iM: 4 });
+      P.put = keep; this.gn = 0; this.gg = instanced(geoOf(model), cap, { iP: 3, iS: 3, iQ: 4, iM: 4 });
       P.put(P.paint, this.gg, P.mat(S.BODY_V, S.GHOST_F, ex, { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), 6);
     }
+    P.put = keep;
   }
   clear() { this.n = 0; if (this.gg) this.gn = 0; }
-  add(x, y, h, sx, sy, sz, q, a, b, c, d, ghost) {
+  add(x, y, h, sx, sy, sz, q, a, b, c, d, ghost, E) {
     const g = ghost ? this.gg : null, i = ghost ? this.gn : this.n;
     if (i >= this.cap || (ghost && !g)) return;
     const A = ghost ? g.attributes : null, P = A ? A.iP.array : this.P, S_ = A ? A.iS.array : this.S, Q = A ? A.iQ.array : this.Q, M = A ? A.iM.array : this.M;
     P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = h; S_[i * 3] = sx; S_[i * 3 + 1] = sy; S_[i * 3 + 2] = sz;
     Q[i * 4] = q[0]; Q[i * 4 + 1] = q[1]; Q[i * 4 + 2] = q[2]; Q[i * 4 + 3] = q[3]; M[i * 4] = a; M[i * 4 + 1] = b; M[i * 4 + 2] = c; M[i * 4 + 3] = d;
+    if (E && this.poly) { const e = this.geo.attributes.iE.array; e[i * 4] = E[0]; e[i * 4 + 1] = E[1]; e[i * 4 + 2] = E[2]; e[i * 4 + 3] = E[3]; }
     if (ghost) this.gn++; else this.n++;
   }
   commit() {
-    const up = (g, n) => { g.instanceCount = n; if (n) for (const k of ['iP', 'iS', 'iQ', 'iM']) { const t = g.attributes[k]; t.clearUpdateRanges(); t.addUpdateRange(0, n * t.itemSize); t.needsUpdate = true; } };
+    const up = (g, n) => { g.instanceCount = n; if (n) for (const k of g === this.gg ? ['iP', 'iS', 'iQ', 'iM'] : this.keys) { const t = g.attributes[k]; t.clearUpdateRanges(); t.addUpdateRange(0, n * t.itemSize); t.needsUpdate = true; } };
     up(this.geo, this.n); if (this.gg) up(this.gg, this.gn);
+    const on = this.n > 0; if (on !== this.shown) { this.shown = on; for (const m of this.all) m.visible = on; }
   }
 }
 
@@ -109,12 +116,13 @@ export class Painter {
     const az = 0.40, el = 0.40, sun = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
     const v = (x) => ({ value: x }), v3 = () => v(new THREE.Vector3());
     this.U = {
-      uTime: v(0), uWv: v(0), uRt: v(new THREE.Vector2(1, 0)), uPos: v(new THREE.Vector2()), uCam: v3(), uBrush: v(brush), uAtlas: v(at), uShadow: v(this.srt.depthTexture), uShadowM: v(new THREE.Matrix4()), uShadowOn: v(1), uShadowT: v(1 / this.shadowSize),
+      uTime: v(0), uWv: v(0), uRt: v(new THREE.Vector2(1, 0)), uPos: v(new THREE.Vector2()), uTilt: v(new THREE.Vector2()), uMask: v(null), uRelic: v(0), uAfter: v(0), uCam: v3(), uBrush: v(brush), uAtlas: v(at), uShadow: v(this.srt.depthTexture), uShadowM: v(new THREE.Matrix4()), uShadowOn: v(1), uShadowT: v(1 / this.shadowSize),
       uSun: v(sun), uSunNow: v3(), uSeas: v(['sun', 'amb', 'bounce', 'fog', 'fogSun'].flatMap((k) => LOOK.map((l) => V3(l[k])))), uFan: v(0), uPaper: v(new THREE.Vector3(1, 1, 0.973)), uFog: v(0.0062), uFogOff: v(0),
       uClipHi: v(1e4), uFloor: v(-1e3), uInk: v(0), uDpr: v(1), uLight: v([0, 1, 2, 3].map(() => new THREE.Vector4())), uLightCol: v([0, 1, 2, 3].map(() => new THREE.Vector3())),
       uSolid: v(0), uSlit: v(1e6), uSlitX: v(0), uFade: v(1), uNear: v(0), uFrame: v(0), uHalf: v(RIM), uRes: v(new THREE.Vector2(1, 1)), uSegA: v(1), uWash: v3(),
       uSkyW: v(null), uSkyS: v(null), uSkyF: v(null), uSkyYaw: v(0), uSkyFan: v(0), uSkyW0: v(0), uSkyPaper: v(0),
     };
+    this.mask = new THREE.DataTexture(new Uint8Array(MASK * MASK), MASK, MASK, THREE.RedFormat); this.mask.minFilter = this.mask.magFilter = THREE.LinearFilter; this.mask.needsUpdate = true; this.U.uMask.value = this.mask; this.marked = false; this.landed = 9;
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.Camera();
     this.bakeSky();
     this.card = new THREE.BufferGeometry(); this.card.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3)); this.card.setIndex([0, 1, 2, 0, 2, 3]);
@@ -129,10 +137,10 @@ export class Painter {
   mat(vs, fs, extra = {}, o = {}) { return new THREE.ShaderMaterial({ uniforms: { ...this.U, ...extra }, vertexShader: vs, fragmentShader: fs, ...o }); }
   put(scene, geo, mat, order = 0) { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; scene.add(m); return m; }
   // the cut faces of a solid on the page: lay down depth first, then ink whatever inside faces are left showing
-  caps(layer, geo, vs, fs, ex) {
+  caps(layer, geo, vs, fs, ex, defs = {}) {
     const s = this.layers[layer].scene;
-    this.put(s, geo, this.mat(vs, fs, ex, { defines: { PAGE: 1 }, side: THREE.DoubleSide, transparent: true, colorWrite: false }), 1);
-    this.put(s, geo, this.mat(vs, fs, ex, { defines: { PAGE: 1 }, side: THREE.BackSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 2);
+    this.put(s, geo, this.mat(vs, fs, ex, { defines: { PAGE: 1, ...defs }, side: THREE.DoubleSide, transparent: true, colorWrite: false }), 1);
+    this.put(s, geo, this.mat(vs, fs, ex, { defines: { PAGE: 1, ...defs }, side: THREE.BackSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 2);
   }
   pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); if (target) this.r.clear(true, false, false); this.r.render(this.qs, this.qc); }
 
@@ -280,7 +288,7 @@ export class Painter {
   sync(G) {
     const land = G.land;
     if (this.ver !== land.version || this.land !== land) {
-      this.ver = land.version; this.land = land; this.lawnAt = null; this.stale = true;
+      this.ver = land.version; this.land = land; this.lawnAt = null; this.stale = true; this.forget();
       this.todo = [...land.strips.values()].sort((a, b) => Math.abs(a.y0 + L / 2) - Math.abs(b.y0 + L / 2));
       for (const sl of this.slots) { sl.s = null; sl.land.visible = sl.sheet.visible = sl.page.visible = false; }
     }
@@ -319,7 +327,7 @@ export class Painter {
             n[kind + set]++;
           };
           if (pageOn && p.x * p.x + p.y * p.y < 3600 && onSheet(p.x, p.y)) put('page');
-          if (tau <= 0) continue;
+          if (tau <= 0 && !this.relic) continue;
           if (all || (d < this.farD && sees(p.x, p.y, big + d * swing))) put(d < this.nearD ? 'near' : 'far');
           // the low sun throws long shadows, all one way
           if (this.quality > 0 && Math.hypot(p.x - sx, p.y - sy) < 62 && (all || sees(p.x - 7, p.y - 16, big + 19))) put('shade');
@@ -338,11 +346,12 @@ export class Painter {
   // ================================================================ bodies
   buildBodies() {
     const B = (this.body = {}), mk = (n, cap, o) => (B[n] = new Swarm(this, models[n], cap, o));
-    mk('craft', 1, { irid: 0, trans: 0.35, gloss: 0.35 }); mk('gyro', 14, { irid: 0, gloss: 1.2 });
+    mk('craft', 20, { irid: 0, trans: 0.35, gloss: 0.35 }); mk('gyro', 48, { irid: 0, gloss: 1.2 });
     mk('glome', 90, { ghost: true, trans: 0.3 }); mk('nucleus', 130, { irid: 0, ghost: true, layer: 3 }); mk('shard', 28, { irid: 0.5, gloss: 1.2, ghost: true });
     mk('ring', 14, { ghost: true }); mk('keep', 10, { ghost: true, trans: 0.25 }); mk('shell', 10, { ghost: true }); mk('urchin', 12, { ghost: true }); mk('bead', 72, { ghost: true, trans: 0.2 });
     mk('sponge', 2, { irid: 0.35, ghost: true }); mk('mantle', 1, { irid: 0.5, gloss: 0.7, ghost: true });
     mk('bolt', 420, { irid: 0, shadow: false, page: false, orb: true });
+    mk('cube', 72, { irid: 0.18, gloss: 0.9, ghost: true }); mk('prism', 96, { poly: true, irid: 0, gloss: 0.7, trans: 0.05 }); mk('twig', 900, { poly: true, irid: 0, gloss: 0.4, trans: 0.12, shadow: false });
     const gold = new Uint8Array(models.bolt.col.length); for (let i = 0; i < gold.length; i += 4) { gold[i] = 255; gold[i + 1] = 214; gold[i + 2] = 120; gold[i + 3] = 255; }
     models.shot = { ...models.bolt, col: gold }; mk('shot', 200, { irid: 0, shadow: false, page: false, line: false });
   }
@@ -374,13 +383,16 @@ export class Painter {
         case 'keep': add('keep', x, y, h, f.q, k, 3, 0, 1.4, Math.max(fl * 0.5, f.ping * 0.4), ph, gl); N(k * 0.46, 0.36 * k); break;
         case 'shell': add('shell', x, y, h, f.q, f.R * f.sWall, 3, 0, 1.4, f.ping * 0.5, ph, gl); N(k * 0.5); break;
         case 'heart': N(k); break;
+        case 'cube': add('cube', x, y, h, f.q, k / 1.2, 1 + 0.4 * f.tint, f.kin === 0 ? 1 : f.kin < 0 ? 3 : 0, f.kin === 1 ? 2.3 : 1.4, Math.max(fl, f.ping * 0.5), ph, gl); break;
+        case 'poly': if (k > 0.02) { const E = [f.n, 1, f.irr, f.seed]; out.push(['poly', x, y, h, f.q, k, f.data === 'mine' ? 1 : 0, 1.4, E]); this.body.prism.add(x, y, h, k, k, 0.42 + 0.1 * k, f.q, Math.max(fl, f.ping * 0.5), ph, 1 + 0.4 * f.tint, gl, false, E); if (f.n < 24) N(k * 0.3); } break;
+        case 'knot': case 'limb': break;
         case 'gate': add('gyro', x, y, h, f.q, k / 0.66, 0, 1, 0.8, 0, ph, 0); break;
         case 'mantle': add('mantle', x, y, h, f.q, k, 1, 0, 1.2, f.ping * 0.12, ph, 0.7 + 0.3 * Math.sin(t * 2)); break;
         case 'sponge': if (f.solid > 0.5) add('sponge', x, y, h, f.q, k * 0.97, 7, 0, 0.7, fl, ph, 0.8); else { out.push(['sponge', x, y, h, f.q, k * 0.97, 3, 0.6]); this.body.sponge.add(x, y, h, k * 0.97, k * 0.97, k * 0.97, f.q, 1, ph, 7, 0.42 + 0.3 * f.solid, true); } break;
         default: add(f.type, x, y, h, f.q, k * (f.type === 'urchin' ? 0.92 : 1), 1, 0, 1.15, fl, ph, gl);
       }
       // seen from the fourth dimension, a body that is mostly elsewhere
-      if (a[3] > 0.03 && f.type !== 'sponge' && f.type !== 'heart' && f.type !== 'gate') {
+      if (a[3] > 0.03 && this.body[f.type] && this.body[f.type].gg && f.type !== 'sponge' && f.type !== 'heart' && f.type !== 'gate') {
         const dw = f.p[3] - p[3], full = f.type === 'shell' || f.type === 'mantle' ? 1 - f.sWall : 1 - f.s, al = Math.pow(a[3], 0.8) * full * clamp(1.15 - Math.abs(dw) / (f.Rw + 5), 0, 1) * 0.8;
         if (al > 0.02) this.body[f.type].add(x, y, h, f.R, f.R, f.R, f.q, Math.sign(dw), ph, 0, al, true);
       }
@@ -389,8 +401,9 @@ export class Painter {
     const q = [0, 0, 0, 1];
     for (const b of G.bolts) { const s = b.r * (1.05 + 0.18 * Math.sin(b.t * 17)); this.body.bolt.add(b.x, b.y, b.h, s, s, s, q, 0, b.t, 2, 1); }
     for (const s of G.shots) { const l = Math.hypot(s.vx, s.vy, s.vh), dx = s.vx / l, dy = s.vy / l, dh = s.vh / l, w = 1 + dy, n = Math.hypot(dh, 0, -dx, w) || 1, k = (0.5 + 0.28 * Math.min(3, s.dmg)) * (1 - 0.6 * this.e); this.body.shot.add(s.x, s.y, s.h, (0.10 * k + 0.035) * (1 - 0.4 * this.e), 1.9 - 0.8 * this.e, (0.10 * k + 0.035) * (1 - 0.4 * this.e), [dh / n, 0, -dx / n, w / n], 0, 0, 0, 1); }
+    odd(G, 'bodies', this, add);
     // while loading, one speck of everything there is, so that nothing is met for the first time in flight
-    if (this.warm) for (const k in this.body) for (const ghost of [false, true]) this.body[k].add(p[0], p[1], p[2], 0.002, 0.002, 0.002, q, 0, 0, 1, 0.5, ghost);
+    if (this.warm) for (const k in this.body) for (const ghost of [false, true]) this.body[k].add(p[0], p[1], p[2], 0.002, 0.002, 0.002, q, 0, 0, 1, 0.5, ghost, ghost ? null : [4, 1, 0, 0]);
     for (const k in this.body) this.body[k].commit();
   }
 
@@ -424,7 +437,8 @@ export class Painter {
       for (const [li, f, t, wd, tone] of sl.runs || []) put(li, sl.segs, f, t, wd, tone);
     }
     this.runs = [];
-    for (const q of this.parts) { const f = bag.n, k = slice(models[q[0]], q[1], q[2], q[3], q[4], q[5], H, bag); if (k) { put(q[0] === 'nucleus' ? 3 : 2, bag, f, bag.n, q[7] * 2, q[6]); this.runs.push([q, f, bag.n]); } }
+    odd(G, 'ink', this, put, H);
+    for (const q of this.parts) if (q[0] === 'poly') { const f = bag.n; this.outline(bag, q, H); if (bag.n > f) { put(2, bag, f, bag.n, q[7] * 2, q[6]); this.runs.push([q, f, bag.n]); } } else { const f = bag.n, k = slice(models[q[0]], q[1], q[2], q[3], q[4], q[5], H, bag); if (k) { put(q[0] === 'nucleus' ? 3 : 2, bag, f, bag.n, q[7] * 2, q[6]); this.runs.push([q, f, bag.n]); } }
     for (const l of this.layers) { l.geo.instanceCount = l.n; for (const k of ['iSeg', 'iSty']) { const t = l.geo.attributes[k]; t.clearUpdateRanges(); t.addUpdateRange(0, l.n * t.itemSize); t.needsUpdate = true; } }
 
     const M = this.mk.attributes.iA.array, N = this.mk.attributes.iB.array; let m = 0;
@@ -433,9 +447,26 @@ export class Painter {
     // where something is about to throw itself
     for (const f of G.foes) if (f.warn > 0 && f.present && f.dir) for (let j = 0; j < 16; j++) { const q = 2.2 + j * 2 + (this.time * 9 % 2); mark(f.p[0] + f.dir[0] * q, f.p[1] + f.dir[1] * q, 0, 0, 0, 1, f.warn * (1 - j / 17), 1.7); }
     for (const d of G.drops) if (d.life - d.t > 3 || Math.sin(d.t * 14) > 0) { mark(d.x, d.y, 1.05, 0, 1, 1, 1, 6); mark(d.x, d.y, 0.72, Math.PI / 4, 3, 1, 1, 4); }
-    for (const b of G.bolts) { const d = b.h - H; if (Math.abs(d) < b.r) mark(b.x, b.y, Math.sqrt(b.r * b.r - d * d) * 1.25, 0, 2, 0, 1, 2.4); else if (tau < 0.02 && Math.abs(d) < 3) mark(b.x, b.y, 0.16, 0, 0, 2, 0.35, 0.8); }
+    for (const b of G.bolts) { const d = b.h - H; if (Math.abs(d) < b.r) { if (b.n) mark(b.x, b.y, b.r * 1.5, -Math.atan2(b.vx, b.vy), 10 + Math.min(b.n, 16), 0, 1, 3.4); else mark(b.x, b.y, Math.sqrt(b.r * b.r - d * d) * 1.25, 0, 2, 0, 1, 2.4); } else if (tau < 0.02 && Math.abs(d) < 3) mark(b.x, b.y, 0.16, 0, 0, 2, 0.35, 0.8); }
     for (const s of G.shots) if (Math.abs(s.h - H) < 0.5) mark(s.x, s.y, 0.95, -Math.atan2(s.vx, s.vy), 4, 1, 0.95, 3);
+    odd(G, 'marks', this, mark, H);
     this.mk.instanceCount = m; for (const k of ['iA', 'iB']) { const t = this.mk.attributes[k]; t.clearUpdateRanges(); t.addUpdateRange(0, m * 4); t.needsUpdate = true; }
+  }
+
+  // round a flat figure, always the same way round
+  outline(bag, q, H) {
+    const [, x, y, h, , s, , , E] = q; if (Math.abs(h - H) > 0.3 + 0.05 * s) return;
+    const z = q[4][2], w = q[4][3], c = 1 - 2 * z * z, n = 2 * z * w, P = gon(E[0], E[2], E[3]);
+    for (let i = P.length - 1; i >= 0; i--) { const a = P[(i + 1) % P.length], b = P[i]; bag.push(x + s * (c * a[0] - n * a[1]), y + s * (n * a[0] + c * a[1]), x + s * (c * b[0] - n * b[1]), y + s * (n * b[0] + c * b[1])); }
+  }
+
+  // ================================================================ what the page remembers
+  forget() { this.mask.image.data.fill(0); this.mask.needsUpdate = true; this.marked = false; }
+  stain(x, y, r, k) {
+    const D = this.mask.image.data, cx = x + MASK / 2, cy = y + MASK / 2; this.marked = true; this.fresh = true;
+    for (let j = Math.max(0, Math.floor(cy - r)); j <= Math.min(MASK - 1, cy + r); j++) for (let i = Math.max(0, Math.floor(cx - r)); i <= Math.min(MASK - 1, cx + r); i++) {
+      const d = Math.hypot(i + 0.5 - cx, j + 0.5 - cy) / r; if (d < 1) { const o = j * MASK + i; D[o] = clamp(D[o] + k * 255 * (1 - d * d), 0, 255); }
+    }
   }
 
   cutStrip(sl, H, w) {
@@ -501,7 +532,7 @@ export class Painter {
     this.mT = m(S.TENSOR_F, { tIn: v(this.rt.texture), uPx: this.px }); this.mB = m(S.BLUR_F, { tIn: v(null), uDir: v2() });
     const ku = { tIn: v(this.rt.texture), tTen: v(this.tn[0].texture), uPx: this.px, uSize: v(5) }; this.mK = m(S.KUWA_F, ku); this.mL = m(S.KUWA_LITE_F, ku);
     this.mH = m(S.BRIGHT_F, { tIn: v(this.rt.texture) }); this.mR = m(S.RAYS_F, { tIn: v(null), uSunS: v2() });
-    this.F = { tIn: v(this.kw.texture), tTen: v(this.tn[0].texture), tBloom: v(null), tRays: v(null), uBrush: this.U.uBrush, uBloomK: v(0.85), uRes: v2(), uPx: this.px, uSunS: this.mR.uniforms.uSunS, uSunNow: this.U.uSunNow, uPaper: this.U.uPaper, uRayK: v(0.4), uFlashK: v(0), uHurt: v(0), uVig: v(0.8), uSat: v(1.1), uBulge: v(0), uPoint: v(0), uOil: v(1), uOilS: v(1) };
+    this.F = { tIn: v(this.kw.texture), tTen: v(this.tn[0].texture), tBloom: v(null), tRays: v(null), uBrush: this.U.uBrush, uBloomK: v(0.85), uRes: v2(), uPx: this.px, uSunS: this.mR.uniforms.uSunS, uSunNow: this.U.uSunNow, uPaper: this.U.uPaper, uRayK: v(0.4), uNeg: v(0), uFlashK: v(0), uHurt: v(0), uVig: v(0.8), uSat: v(1.1), uBulge: v(0), uPoint: v(0), uOil: v(1), uOilS: v(1) };
     this.mF = m(S.FINAL_F, this.F); if (this.phone) this.mF.defines = { TAPS: 2 };
   }
 
@@ -576,28 +607,36 @@ export class Painter {
   // ================================================================ one picture
   render(G, fx, dtr, o = {}) {
     const U = this.U, r = this.r, P = G.P.p, vd = G.vd;
-    this.time += dtr; U.uTime.value = this.time; U.uWv.value = P[3]; g2t(P[0], P[1], P[2], U.uWash.value); U.uPos.value.set(P[0], P[1]); U.uRt.value.set(G.R[0], G.R[1]); U.uSkyYaw.value = G.psi;
+    this.time += dtr; U.uTime.value = this.time; U.uWv.value = P[3]; g2t(P[0], P[1], P[2], U.uWash.value); U.uPos.value.set(P[0], P[1]); U.uTilt.value.set(G.tilt[0], G.tilt[1]); U.uRt.value.set(G.R[0], G.R[1]); U.uSkyYaw.value = G.psi;
     const { tau, e, u, gam } = this.pose(G, dtr, fx);
+    // What you have seen from above does not leave the page. While you are up there it soaks in; and for a few seconds
+    // after you come down, the whole valley hangs over the page in its opposite colours, as anything does that you have looked at too long.
+    if (G.a[2] > 0.6 && !G.quiet && (this.step_ & 1) === 0) this.stain(this.cx + this.fwd[0] * 5, this.cy + this.fwd[1] * 5, 19, dtr * 1.3);
+    if (this.fresh) { this.fresh = false; this.mask.needsUpdate = true; }
+    const flat = tau < 0.012, open1 = smooth(1.35, 1.8, vd), stay = (G.law && G.law.relic !== undefined ? G.law.relic : 0.60 * smooth(0.05, 0.5, G.seen[3])) * open1; this.landed = tau <= 0.0008 ? this.landed + dtr : flat ? this.landed : 0;
+    const come = smooth(0, 1.1, this.landed) * (1 - smooth(0.001, 0.011, tau)); this.neg = smooth(0, 0.7, this.landed) * smooth(0, 0.75, G.after) * (1 - smooth(0.001, 0.011, tau)) * open1;
+    U.uRelic.value = this.marked ? stay * come : 0; U.uAfter.value = this.neg;
+    const relic = (this.relic = flat && !G.quiet && !(G.law && G.law.hides && G.law.hides(G)) && (U.uRelic.value > 0.01 || this.neg > 0.01));
     this.sync(G); this.gather(G, dtr);
-    const painted = tau > 0.0008;
+    const painted = tau > 0.0008 || relic, pt = relic ? 1 : tau;
 
     // the slab: how much of the world there is above and below you
     const T = tau < 0.995 ? 0.015 + 9.6 * Math.pow(tau, 1.9) : 1e4, floor = lerp(P[2] - T, Math.min(P[2] - T, -4.4), smooth(0.52, 0.84, tau)), top = P[2] + T * 1.15 + 26 * Math.pow(smooth(0.45, 1, tau), 2);
     this.slab = T;
     if (painted) this.loose(G, fx);
-    if (tau < 0.86) this.drawInk(G, fx, painted ? floor : P[2], tau);
+    if (tau < 0.86) this.drawInk(G, fx, painted && !relic ? floor : P[2], relic ? 0 : tau);
 
     r.info.reset();
     if (painted) {
       const s = P[3] / W_MAX, k = Math.min(1, Math.abs(s)), A = LOOK[1], B = s < 0 ? LOOK[0] : LOOK[2], ks = smooth(0.05, 0.95, k), fan = smooth(0.05, 1, gam);
       U.uSunNow.value.set(lerp(A.sun[0], B.sun[0], ks), lerp(A.sun[1], B.sun[1], ks), lerp(A.sun[2], B.sun[2], ks));
       U.uFan.value = fan; U.uSkyFan.value = fan; U.uSkyW0.value = P[3];
-      U.uInk.value = 1 - smooth(0.22, 0.80, tau); U.uSkyPaper.value = 1 - smooth(0.36, 0.97, tau); U.uClipHi.value = tau < 0.995 ? top : 1e4; U.uFloor.value = floor;
-      U.uFrame.value = 1 - smooth(0, 0.14, tau); U.uSegA.value = 1 - smooth(0.55, 0.85, tau); U.uSlit.value = 1e6; U.uSolid.value = 0; U.uFade.value = 1;
-      this.mkP.visible = e < 0.5;
+      U.uInk.value = 1 - smooth(0.22, 0.80, pt); U.uSkyPaper.value = 1 - smooth(0.36, 0.97, pt); U.uClipHi.value = pt < 0.995 ? top : 1e4; U.uFloor.value = relic ? -1e3 : floor;
+      U.uFrame.value = 1 - smooth(0, 0.14, pt); U.uSegA.value = 1 - smooth(0.55, 0.85, pt); U.uSlit.value = 1e6; U.uSolid.value = 0; U.uFade.value = 1;
+      this.mkP.visible = e < 0.5 && !relic;
       const cut = U.uClipHi.value < 9e3; for (const [m, a, b] of this.cuts) m.material = cut ? b : a;
       for (const l of this.lines) l.visible = U.uInk.value > 0.01;
-      for (const sl of this.slots) sl.sheet.visible = !!sl.s && sl.land.visible && tau < 0.93;
+      for (const sl of this.slots) sl.sheet.visible = !!sl.s && sl.land.visible && pt < 0.93;
       // shadows
       U.uShadowOn.value = this.quality > 0 ? 1 : 0;
       if (this.quality > 0) {
@@ -624,12 +663,12 @@ export class Painter {
       const sp = (this._s ||= new THREE.Vector3()).copy(U.uSun.value).multiplyScalar(500).add(this.cam.position), beh = sp.clone().applyMatrix4(this.cam.matrixWorldInverse).z > 0; sp.project(this.cam); this.mR.uniforms.uSunS.value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5);
       this.mR.uniforms.tIn.value = b0.texture; this.pass(this.mR, b3);
       bd.tIn.value = b0.texture; bd.uDir.value.set(qx * 1.4, 0); this.pass(this.mB, b1); bd.tIn.value = b1.texture; bd.uDir.value.set(0, qy * 1.4); this.pass(this.mB, b2); bd.tIn.value = b2.texture; bd.uDir.value.set(qx * 3.2, 0); this.pass(this.mB, b1); bd.tIn.value = b1.texture; bd.uDir.value.set(0, qy * 3.2); this.pass(this.mB, b2);
-      const F = this.F, turn = clamp(Math.abs(G.vdv) / 0.5, 0, 1); F.tBloom.value = b2.texture; F.tRays.value = b3.texture; F.uRayK.value = beh ? 0 : lerp(A.rays, B.rays, ks) * (1 - 0.6 * e) * smooth(0.5, 1, tau) * (1 - smooth(0.35, 0.95, Math.max(Math.abs(sp.x), Math.abs(sp.y)) - 0.4));
-      F.uFlashK.value = fx.flash * 0.7; F.uHurt.value = fx.hurt * 0.6; F.uBulge.value = turn * 0.55 * smooth(0.02, 0.25, tau) * (1 - e * 0.5); F.uOil.value = this.quality ? smooth(0.1, 0.6, tau) : 0; F.uVig.value = smooth(0.3, 1, tau); F.uBloomK.value = lerp(0.8, 0.4, e); F.uSat.value = 1.1 + 0.08 * gam;
+      const F = this.F, turn = clamp(Math.abs(G.vdv) / 0.5, 0, 1); F.tBloom.value = b2.texture; F.tRays.value = b3.texture; F.uRayK.value = beh ? 0 : lerp(A.rays, B.rays, ks) * (1 - 0.6 * e) * smooth(0.5, 1, pt) * (relic ? 0 : 1) * (1 - smooth(0.35, 0.95, Math.max(Math.abs(sp.x), Math.abs(sp.y)) - 0.4));
+      F.uFlashK.value = fx.flash * 0.7; F.uHurt.value = fx.hurt * 0.6; F.uBulge.value = turn * 0.55 * smooth(0.02, 0.25, tau) * (1 - e * 0.5); F.uOil.value = this.quality ? smooth(0.1, 0.6, pt) : 0; F.uVig.value = smooth(0.3, 1, tau); F.uNeg.value = relic ? clamp(this.neg * 1.6, 0, 1) : 0; F.uBloomK.value = lerp(0.8, 0.4, e); F.uSat.value = 1.1 + 0.08 * gam;
       U.uDpr.value = this.dpr;
       this.pass(this.mF, null);
     }
-    const fade = 1 - smooth(0.012, 0.05, tau);
+    const fade = 1 - smooth(0.012, 0.05, relic ? 0 : tau);
     if (fade > 0.004) this.drawPage(G, fade * (1 - smooth(0, 1, e * (painted ? 1 : 0))), painted);
     r.setRenderTarget(null);
     this.watch(dtr);
@@ -644,11 +683,19 @@ export class Painter {
     const si = lerp(1, port ? 0.44 : 0.40, e), vw = this.bw * si, vh = this.bh * si, vx = (this.bw - vw) / 2, vy = lerp((this.bh - vh) / 2, this.bh * (port ? 0.115 : 0.02), e);
     this.inset = { x: vx / k, y: this.H - (vy + vh) / k, w: vw / k, h: vh / k, s: si };
     r.setViewport(vx, vy, vw, vh); r.setScissor(vx, vy, vw, vh); r.setScissorTest(si < 0.999);
+    if (G.law && G.law.hides && G.law.hides(G)) { r.setScissorTest(false); r.setViewport(0, 0, this.bw, this.bh); return; }
     U.uFan.value = 0; U.uClipHi.value = P[2]; U.uFloor.value = P[2]; U.uCam.value.copy(this.pcam.position); U.uDpr.value = k * si; U.uRes.value.set(vw, vh); U.uFrame.value = 1; U.uFade.value = fade; U.uSegA.value = fade; U.uSolid.value = (1 - u) ** 2;
     // Lineland is this same figure seen through a slit of no width
     const open = u > 0.999 ? 1e6 : (4.2 + (this.W / 2) * 0.32 * (u / (1 - u))) * k * si;
     U.uSlit.value = open; this.lineX = this.W / 2 + (this.shift[0] * this.W) / 2 + ((P[0] - this.cx) * this.rgt[0] + (P[1] - this.cy) * this.rgt[1]) * pv.s; U.uSlitX.value = vx + this.lineX * k * si;
     this.slitPx = open / k;
+    // once you know there is a page, the line is a slit in one, and you cannot quite stop seeing the rest of it
+    const known = open < 1e5 && !G.quiet && si > 0.999 ? 0.20 * smooth(0.1, 0.9, G.seen[2]) * (1 - G.point) : 0;
+    if (known > 0.01) {
+      const x = Math.round(vx + this.lineX * k * si); U.uSlit.value = 1e6; U.uFade.value = U.uSegA.value = known * fade; r.setScissor(x, vy, Math.max(1, this.bw - x), vh); r.setScissorTest(true);
+      r.render(this.page, this.pcam); for (const l of this.layers) { r.clearDepth(); r.render(l.scene, this.pcam); } r.clearDepth();
+      U.uSlit.value = open; U.uFade.value = U.uSegA.value = fade; r.setScissorTest(false);
+    }
     r.render(this.page, this.pcam);
     for (const l of this.layers) { r.clearDepth(); r.render(l.scene, this.pcam); }
     r.render(this.top, this.pcam);

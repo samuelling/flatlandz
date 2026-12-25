@@ -140,7 +140,7 @@ let buzzT = 0; function buzz(e) { if (input.touch && navigator.vibrate && e.big 
 function tick(dtr) {
   if (state === 'title') { advance(dtr, pilot(dtr)); caption(); }
   else if (state !== 'pause') {
-    input.target = G.tide + G.pull; input.openW = G.a[3] > 0.25;
+    input.target = G.tide + G.pull; input.openW = G.a[3] > 0.25; input.span = G.span;
     const inp = input.sample(dtr);
     ui.aiming = input.aiming() && G.a[1] > 0.3;
     if (state === 'play' && G.P.alive) { if (ui.aiming) { inp.aim = painter.aim(input.mouse.x, input.mouse.y, G); inp.pick = painter.pick(input.mouse.x, input.mouse.y, G); } } else { inp.mx = inp.my = inp.ws = inp.dial = inp.goto = 0; inp.dash = inp.fire = false; inp.wdrag = null; }

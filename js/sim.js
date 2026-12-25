@@ -16,6 +16,7 @@ import { clamp, lerp, smooth, smoother, damp, wrap, TAU, qAxis, qMul, qNorm, qMa
 import { Land, RIM, trunkSdf, baseOf } from './land.js';
 
 export const SPEED = 15.5;                         // units a second, flat out
+export const BAR = 2.4;                            // a bar of the music, in seconds
 export const SPONGE_D = Math.log(20) / Math.log(3); // Hausdorff dimension of a Menger sponge, 2.7268
 const FOLD_RATE = 0.52;                            // dimensions a second, in your time
 
@@ -31,6 +32,10 @@ export const TYPES = {
   bead:   { label: 'worm',   R: 1.05, hp: 2,  score: 15,  wk: 1.4, hid: 0.35 },
   sponge: { label: 'sponge', R: 3.2,  hp: 30, score: 400, wk: 1.3, hid: 0.10 },
   heart:  { label: 'heart',  R: 1.7,  hp: 34, score: 500, wk: 5.0, hid: 0.10 },
+  cube:   { label: 'figure', R: 1.45, hp: 3,  score: 30,  wk: 1.3, hid: 0 },
+  poly:   { label: 'figure', R: 1.5,  hp: 3,  score: 30,  wk: 1.4, hid: 0 },       // flat, with as many sides as it has rank
+  knot:   { label: '', R: 1.2,  hp: 6,  score: 40,  wk: 9, hid: 0 },               // where one becomes two
+  limb:   { label: 'stranger', R: 1.4, hp: 1e9, score: 0, wk: 9, hid: 0 },         // part of something larger
   gate:   { label: '', R: 3.4, hp: 1e9, score: 0, wk: 9, hid: 0.05 },              // an instrument, offered
   mantle: { label: 'the Bulge', R: 7.5, hp: 1e9, score: 0, wk: 0.42, hid: 0.03 },
 };
@@ -46,7 +51,7 @@ export class Sim {
     this.rand = rng(seed * 7 + 3);
     this.land = new Land(seed, land, o);
     this.t = 0; this.real = 0; this.lock = null; this.lockT = -9;
-    this.tide = 1; this.motion = null; this.pull = 0; this.vd = 1; this.vdv = 0; this.dim = 1; this.a = [1, 0, 0, 0];
+    this.tide = 1; this.motion = null; this.pull = 0; this.vd = 1; this.vdv = 0; this.dim = 1; this.a = [1, 0, 0, 0, 0]; this.span = [1, 4];
     this.reach = [1, 1]; this.tension = 1; this.snap = 0; this.yours = 0; this.wasAway = false; this.freeTension = false;
     this.psi = 0; this.yawV = 0; this.F = [0, 1]; this.R = [1, 0];       // which way you look, clockwise from +y
     this.ts = 1; this.freeze = 0;
@@ -54,8 +59,12 @@ export class Sim {
     this.P = { p: [0, 0, 4.6, 0], v: [0, 0, 0, 0], q: [0, 0, 0, 1], base: 4.6, head: 0, hp: 5, hpMax: 5, inv: 0, cd: 0, dash: 0, dashCd: 0, dashDir: [1, 0], roll: 0, lean: 0, alive: true, r: 0.34, lane: 0, laneT: 0, look: 0, shotN: 0, leaf: 0, flown: 0 };
     this.mods = { ...BASE_MODS };
     this.foes = []; this.shots = []; this.bolts = []; this.events = []; this.notes = []; this.drops = []; this.owed = 0; this.given = 0;
-    this.score = 0; this.kills = [0, 0, 0, 0, 0]; this.recent = []; this.mult = 1; this.hits = 0; this.grazes = 0; this.continues = 0; this.threaded = 0;
+    this.score = 0; this.kills = [0, 0, 0, 0, 0, 0]; this.recent = []; this.mult = 1; this.hits = 0; this.grazes = 0; this.continues = 0; this.threaded = 0;
     this.level = 4.6; this.season = 0;             // where a shut height or a shut w is held for you
+    // a plate may put the world under a law of its own (see laws.js); pace is how fast time runs for everyone but you
+    this.law = null; this.pace = 1; this.brisk = 1; this.mute = false; this.tilt = [0, 0]; this.selves = []; this.bar = 0;
+    // what has once been seen from above is never quite flat again: how well you know each dimension, and which bodies you have seen whole
+    this.seen = [1, 1, 0, 0, 0, 0]; this.knows = {}; this.after = 0;
     this.log = []; this.marks = []; this.logT = 0; this.nextId = 1; this.god = false; this.tick = 0;
   }
 
@@ -63,9 +72,10 @@ export class Sim {
 
   // ================================================================ dimension
   setVd(v) {
-    this.vd = clamp(v, 1, 4);
-    for (let i = 1; i < 4; i++) this.a[i] = smooth(0, 1, this.vd - i);
-    const d = clamp(Math.round(this.vd), 1, 4);
+    this.vd = clamp(v, 0, 5);
+    for (let i = 0; i < 5; i++) this.a[i] = smooth(0, 1, this.vd - i);
+    this.point = 1 - this.a[0];
+    const d = clamp(Math.round(this.vd), 0, 5);
     if (d !== this.dim) { this.dim = d; this.ev('dim', { dim: d }); }
   }
   jump(v) { this.tide = v; this.pull = 0; this.motion = null; this.vdv = 0; this.setVd(v); }
@@ -91,7 +101,7 @@ export class Sim {
     const [lo, hi] = this.reach, can = this.P.alive && this.snap <= 0 && hi > lo;
     let turned = false;
     if (can) {
-      if (inp.goto) { this.pull = clamp(inp.goto, lo, hi) - this.tide; turned = true; }
+      if (inp.goto) { this.pull = clamp(Math.round(inp.goto * 1000) / 1000 < 0.01 ? 0 : inp.goto, lo, hi) - this.tide; turned = true; }
       if (inp.dial) { this.pull += inp.dial; turned = true; }
       const t = clamp(this.tide + this.pull, Math.min(lo, this.tide), Math.max(hi, this.tide));
       this.pull = t - this.tide;
@@ -99,7 +109,7 @@ export class Sim {
     } else this.pull = 0;
     if (turned) this.yours = 1;
     const err = this.tide + this.pull - this.vd;
-    const want = clamp(err * 2.4, -FOLD_RATE, FOLD_RATE) * (this.motion && !this.pull ? 1.6 : 1);
+    const want = clamp(err * 2.4, -FOLD_RATE, FOLD_RATE) * (this.motion && !this.pull ? 1.6 : 1) * this.brisk;
     this.vdv += (want - this.vdv) * damp(3.4, dt);
     if (Math.abs(err) < 0.002 && Math.abs(this.vdv) < 0.01) { this.vdv = 0; this.setVd(this.tide + this.pull); } else this.setVd(this.vd + this.vdv * dt);
     this.yours = Math.max(0, this.yours - dt * (Math.abs(this.vdv) > 0.12 ? 0 : 1.2));
@@ -147,6 +157,8 @@ export class Sim {
         if (k > 0.05) wallD = (Math.abs(Math.hypot(lx, ly, lz) / k - 0.93) - 0.14) * k;
         break;
       }
+      case 'cube': softD = Math.max(Math.hypot(X, Y, Z) - 1.08, 0) * s; break;
+      case 'poly': softD = Math.max(Math.hypot(dx, dy) - s * (0.62 + 0.38 * Math.cos(Math.PI / Math.max(3, f.n))), Math.abs(dh) - 0.9); break;
       case 'mantle': wallD = (Math.hypot(X / 0.96, Y / 1.16, Z / 0.84) - 0.98) * s * 0.84; break;
       case 'sponge': { const b = Math.max(Math.abs(X), Math.abs(Y), Math.abs(Z)) - 1; if (f.solid > 0.5) softD = b * s; break; }
       default: softD = (r3 - 1.0) * s;
@@ -166,6 +178,9 @@ export class Sim {
     if (s <= 0.02) return false;
     return (1 - a[1]) * ((f.p[0] - P[0]) * this.R[0] + (f.p[1] - P[1]) * this.R[1]) ** 2 + (1 - a[2]) * (f.p[2] - P[2]) ** 2 < (s * 0.98) ** 2;
   }
+
+  // The season at a place. A law may tilt it: later ahead of you, earlier behind.
+  wAt(x, y) { const T = this.tilt, P = this.P.p; return T[0] || T[1] ? clamp(P[3] + T[0] * (x - P[0]) + T[1] * (y - P[1]), -W_MAX, W_MAX) : P[3]; }
 
   // ================================================================ where you look
   // On the page the map lies still. In space the view swings round to where the trouble is, and
@@ -187,6 +202,7 @@ export class Sim {
       else if (sp > 4) { ang = Math.atan2(v[0], v[1]); sure = Math.abs(wrap(ang - this.psi)) < 2.3 ? 0.55 : 0; }
       if (ang !== null) { const e = wrap(ang - this.psi), dead = lerp(offer ? 0.05 : 0.6, 0.04, eye), top = lerp(0.8, 2.3, eye); want = clamp(Math.sign(e) * Math.max(0, Math.abs(e) - dead) * lerp(0.9, 2.6, eye) * sure, -top, top); }
     }
+    if (this.law && this.law.look) want = this.law.look(this, want);
     this.yawV += (want * free - this.yawV) * damp(lerp(2.4, 5, eye), dt);
     if (Math.abs(this.yawV) < 1e-4) return;
     this.psi = wrap(this.psi + this.yawV * dt);
@@ -196,11 +212,12 @@ export class Sim {
 
   // ================================================================ you
   flyer(inp, dt) {
-    const P = this.P, a = this.a, p = P.p, v = P.v, q = a[2], F = this.F, R = this.R, land = this.land;
-    let sx = inp.mx, sy = inp.my, l = Math.hypot(sx, sy);
+    const P = this.P, a = this.a, p = P.p, v = P.v, q = a[2], F = this.F, R = this.R, land = this.land, law = this.law;
+    let sx = inp.mx, sy = inp.my * a[0], l = Math.hypot(sx, sy);
     if (l > 1) { sx /= l; sy /= l; l = 1; }
 
     P.dashCd -= dt;
+    if (inp.dash && law && law.tap && P.alive && law.tap(this, inp)) inp.dash = false;            // a law may have a use of its own for a tap
     if (inp.dash && P.dashCd <= 0 && P.alive) {
       P.dash = 0.42; P.dashCd = 1.05 / this.mods.dash; P.inv = Math.max(P.inv, 0.48);
       // the way you are steering; on a line, through whatever is nearest; otherwise to the side
@@ -217,11 +234,12 @@ export class Sim {
     const k = damp(dashing ? 26 : 9, dt), wx = R[0] * sx * a[1] + F[0] * sy, wy = R[1] * sx * a[1] + F[1] * sy;
     v[0] += (wx * SPEED - v[0]) * k; v[1] += (wy * SPEED - v[1]) * k;
     v[3] += (inp.ws * 5.2 * a[3] - v[3]) * damp(6, dt);
-    p[0] += v[0] * dt; p[1] += v[1] * dt; P.flown += Math.hypot(v[0], v[1]) * dt;
+    const led = law && law.steer && law.steer(this, sx, sy, dt);
+    if (!led) { p[0] += v[0] * dt; p[1] += v[1] * dt; } P.flown += Math.hypot(v[0], v[1]) * dt;
     if (inp.wdrag) p[3] += inp.wdrag * a[3];
 
     // an axis that is shut is flown for you: the line looks for a clear lane, the plane keeps its level
-    if (a[1] < 0.98) {
+    if (a[1] < 0.98 && !led) {
       P.laneT -= dt;
       if (P.laneT <= 0) { P.laneT = 0.4; P.lane = this.clearLane(); }
       const s = P.lane * (1 - a[1]) * damp(1.5, dt); P.lane -= s; p[0] += R[0] * s; p[1] += R[1] * s;
@@ -231,13 +249,14 @@ export class Sim {
 
     // so is height, always: over whatever ground is coming, and level with what you are fighting
     let g = -9;
-    for (const t of [0, 0.2, 0.4, 0.65, 0.95]) g = Math.max(g, land.ground(p[0] + v[0] * t, p[1] + v[1] * t, p[3]) - t * 3);
+    for (const t of [0, 0.2, 0.4, 0.65, 0.95]) g = Math.max(g, land.ground(p[0] + v[0] * t, p[1] + v[1] * t, this.wAt(p[0] + v[0] * t, p[1] + v[1] * t)) - t * 3);
     let hT = Math.max(g + 3.1, this.level + 2.4);
     const f = this.lock;
     if (f && !f.dead && f.present && this.real - this.lockT < 0.4) hT = Math.max(g + 2.3, lerp(hT, clamp(f.p[2] + (f.type === 'keep' ? 3.4 : 0), 2, 17), 0.65));
+    if (law && law.height) hT = law.height(this, hT, dt);
     const was = P.base;
-    P.base += (lerp(this.level, hT, q) - P.base) * damp(lerp(1.6, hT > P.base ? 3.4 : 1.9, q), dt);
-    const hop = 5.2 * Math.sin(Math.PI * u) * q;                    // in space a roll goes up and over
+    P.base += (lerp(this.level, hT, q) - P.base) * damp(law && law.rise ? law.rise(this) : lerp(1.6, hT > P.base ? 3.4 : 1.9, q), dt);
+    const hop = dashing ? 5.2 * Math.sin(Math.PI * u) * q : 0;                    // in space a roll goes up and over
     p[2] = P.base + hop;
     this.solids(dt);
     if (dt > 0) v[2] += ((P.base - was) / dt - v[2]) * damp(10, dt);
@@ -306,6 +325,7 @@ export class Sim {
         if (Math.hypot(p[0] - t.x, p[1] - t.y) < r && (t.kind === 'pine' ? p[2] > b + 2.5 : Math.abs(p[2] - c) < 3 * t.s)) { P.leaf = 0.05; this.ev('leaves', { p: p.slice(), kind: t.kind }); }
       }
     }
+    if (this.law && this.law.solid) this.law.solid(this, out, dt);
     const A = land.archAt;
     if (A && Math.hypot(A.x - p[0], A.y - p[1]) < 20) {
       const d = this.archSdf(A, p[0], p[1], p[2]);
@@ -315,9 +335,10 @@ export class Sim {
 
   archSdf(A, x, y, h) { return Math.hypot(Math.hypot(x - A.x, Math.max(h, 0) * 1.03) - 14.2, (y - A.y) * 0.95) - 3.0; }
 
-  hurt(why) {
+  hurt(why, by) {
     const P = this.P;
     if (P.inv > 0 || !P.alive) return;
+    if (this.law && this.law.hurt && this.law.hurt(this, why, by)) return;
     P.inv = 1.7;
     this.hits++;
     this.marks.push({ y: this.real, k: 'hit', d: this.vd });
@@ -330,7 +351,7 @@ export class Sim {
 
   // ---------------------------------------------------------------- shots
   // The same fire spread over fewer dimensions is denser: stronger on a page, strongest on a line.
-  density() { return this.vd < 2 ? lerp(3, 1.6, this.vd - 1) : lerp(1.6, 1, clamp(this.vd - 2, 0, 1)); }
+  density() { return this.vd < 2 ? lerp(3, 1.6, clamp(this.vd - 1, 0, 1)) : lerp(1.6, 1, clamp(this.vd - 2, 0, 1)); }
 
   lift(f) { return f.type === 'keep' ? 0.48 * f.R * this.a[2] : 0; }       // aim at what shows over the rim
 
@@ -341,7 +362,7 @@ export class Sim {
     if (inp.aim) return null;
     let best = null, bs = 1e9;
     for (const f of this.foes) {
-      if (!f.present || f.dead || f.t < 0 || f.type === 'mantle' || f.type === 'gate' || f.grow < 0.45) continue;
+      if (!f.present || f.dead || f.t < 0 || f.type === 'mantle' || f.type === 'gate' || f.shy || f.grow < 0.45 || (this.law && this.law.spares && this.law.spares(this, f))) continue;
       const ex = f.p[0] - p[0], ey = f.p[1] - p[1], d = Math.hypot(ex, ey, (f.p[2] - p[2]) * a[2]);
       if (d > 48) continue;
       let s = d + (this.walled(f) ? 45 : 0) - (f === this.lock ? 3.5 : 0) - (f.charge > 0.15 ? 4 : 0) - (f.warn > 0 ? 6 : 0);
@@ -353,6 +374,7 @@ export class Sim {
   }
 
   shoot(inp, f) {
+    if (this.mute) return;
     const P = this.P, p = P.p, a = this.a, M = this.mods, F = this.F, R = this.R, sp = 88;
     P.cd = 0.118 / M.rate;
     let dx, dy, dh = 0;
@@ -365,7 +387,7 @@ export class Sim {
     const dmg = M.dmg * this.density() * 0.36, pierce = M.pierce + (a[1] < 0.5 ? 99 : 0);
     const add = (off, ang) => {
       const c = Math.cos(ang), s = Math.sin(ang), vx = dx * c + dy * s, vy = dy * c - dx * s, side = off * a[1];
-      this.shots.push({ x: p[0] + side * dy + vx * 0.9, y: p[1] - side * dx + vy * 0.9, h: p[2] + dh * 0.9, vx: vx * sp, vy: vy * sp, vh: dh * sp, life: 0.72, dmg, pierce, hit: null, home: M.homing });
+      this.shots.push({ x: p[0] + side * dy + vx * 0.9, y: p[1] - side * dx + vy * 0.9, h: p[2] + dh * 0.9, vx: vx * sp, vy: vy * sp, vh: dh * sp, life: 0.72, dmg, pierce, hit: null, home: M.homing, t0: this.t, x0: p[0], y0: p[1], h0: p[2] });
     };
     add(-0.62, 0); add(0.62, 0);
     if (M.twin) { add(-1.15, 0); add(1.15, 0); }
@@ -378,7 +400,7 @@ export class Sim {
   target(x, y, h, dx, dy, dh, tol) {
     let best = null, bs = 1e9;
     for (const f of this.foes) {
-      if (!f.present || f.dead || f.type === 'mantle' || f.type === 'gate') continue;
+      if (!f.present || f.dead || f.shy || f.type === 'mantle' || f.type === 'gate') continue;
       const ex = f.p[0] - x, ey = f.p[1] - y, eh = (f.p[2] - h) * this.a[2], d = Math.hypot(ex, ey, eh) || 1; if (d > 40) continue;
       const g = Math.acos(clamp((ex * dx + ey * dy + eh * dh) / d, -1, 1)); if (g > tol) continue;
       const s = g * 30 + d * 0.2 + (this.walled(f) ? 9 : 0); if (s < bs) { bs = s; best = f; }
@@ -387,7 +409,8 @@ export class Sim {
   }
 
   fly(dt) {
-    const p = this.P.p, sp = 88;
+    const p = this.P.p, sp = 88, law = this.law;
+    if (law && law.shots && law.shots(this, dt)) { this.shots = this.shots.filter((s) => s.life > 0); return; }
     for (const s of this.shots) {
       s.life -= dt;
       if (s.home && s.life > 0) {
@@ -404,6 +427,7 @@ export class Sim {
           if (f.dead || !f.present || f.type === 'gate' || (s.hit && s.hit.includes(f.id))) continue;
           this.probe(f, s.x, s.y, s.h, p[3]);
           if (softD < 0.3) {
+            if (law && law.deaf && law.deaf(this, f, s)) { s.life = 0; f.ping = 1; this.ev('ping', { p: [s.x, s.y, s.h, p[3]], f, d: [s.vx / sp, s.vy / sp] }); break; }
             this.wound(f, s.dmg, [s.x, s.y, s.h, p[3]], s);
             if (s.pierce > 0) { s.pierce--; (s.hit ||= []).push(f.id); } else s.life = 0;
             break;
@@ -411,10 +435,11 @@ export class Sim {
           if (wallD < 0.22) { s.life = 0; f.ping = 1; this.ev('ping', { p: [s.x, s.y, s.h, p[3]], f, d: [s.vx / sp, s.vy / sp] }); break; }
         }
         if (s.life <= 0) break;
-        if (this.land.ground(s.x, s.y, p[3]) > s.h) { s.life = 0; this.ev('dust', { p: [s.x, s.y, s.h, p[3]] }); break; }
+        if (law && law.stops && law.stops(this, s.x, s.y, s.h)) { s.life = 0; this.ev('dust', { p: [s.x, s.y, s.h, p[3]] }); break; }
+        if (this.land.ground(s.x, s.y, this.wAt(s.x, s.y)) > s.h) { s.life = 0; this.ev('dust', { p: [s.x, s.y, s.h, p[3]] }); break; }
       }
     }
-    if (this.shots.length) this.shots = this.shots.filter((s) => s.life > 0);
+    if (this.shots.length) { if (law && law.spent) for (const s of this.shots) if (s.life <= 0) law.spent(this, s); this.shots = this.shots.filter((s) => s.life > 0); }
   }
 
   // push something away from a point
@@ -423,6 +448,7 @@ export class Sim {
   wound(f, n, at, s) {
     f.hp -= n; f.flash = 1;
     if (s && !f.fixed && f.vg) { const k = 1.1 / f.R / 88; f.vg[0] += s.vx * k; f.vg[1] += s.vy * k; }        // it rocks back a little
+    if (this.law && this.law.wounded && this.law.wounded(this, f, n, s)) { this.ev('hit', { p: at, f, big: false }); return; }
     if (f.hpMax > 20) this.tension = Math.min(1, this.tension + 0.004 * n);        // big things give some back as you hurt them
     this.ev('hit', { p: at, f, big: f.hpMax > 20 });
     if (f.hp <= 0 && !f.dead) this.kill(f, at);
@@ -443,8 +469,8 @@ export class Sim {
     this.ev('kill', { p: f.p.slice(), f, pts, big, mult: this.mult });
     // now and then something you break leaves a patch for your hull, for as long as you need one
     if (this.P.hp < this.P.hpMax && !this.god && ++this.owed >= 26 + 9 * this.given) { this.owed = 0; this.given++; this.drops.push({ x: f.p[0], y: f.p[1], h: f.p[2], w: f.p[3], t: 0, life: 15 }); this.ev('drop', { p: f.p.slice() }); }
-    if (f.onKill) f.onKill(this, f);
-    if (this.mods.chain && !f.chained) for (const o of this.foes) if (!o.dead && o.present && o !== f && !this.walled(o) && o.type !== 'mantle' && o.type !== 'gate' && Math.hypot(o.p[0] - f.p[0], o.p[1] - f.p[1], o.p[2] - f.p[2]) < 6) { o.chained = true; this.wound(o, 1.5 * this.mods.chain, o.p); }
+    if (f.onKill) f.onKill(this, f); if (this.law && this.law.killed) this.law.killed(this, f);
+    if (this.mods.chain && !f.chained) for (const o of this.foes) if (!o.dead && o.present && o !== f && !this.walled(o) && !o.shy && o.type !== 'mantle' && o.type !== 'gate' && Math.hypot(o.p[0] - f.p[0], o.p[1] - f.p[1], o.p[2] - f.p[2]) < 6) { o.chained = true; this.wound(o, 1.5 * this.mods.chain, o.p); }
   }
 
   // ================================================================ them
@@ -458,6 +484,7 @@ export class Sim {
       p: [at[0], at[1], o.h ?? 8, this.P.p[3]], v: [0, 0, 0], q: qNorm([r() - 0.5, r() - 0.5, r() - 0.5, r() - 0.5]), ax: [r() - 0.5, r() - 0.5, r() - 0.5],
       seed: r(), hw: [0.5 + r() * 0.4, 0, 0.55 + r() * 0.45, 0.4 + r() * 0.35], ph: [r() * TAU, 0, r() * TAU, r() * TAU], sgn: r() < 0.5 ? -1 : 1,
       s: 1, sWall: 1, solid: 1, flash: 0, ping: 0, charge: 0, warn: 0, grow: 0, enter: o.enter ?? 0.95, drop: o.drop ?? 15, present: false, seen: false, wave: o.wave !== false, born: 0, onKill: o.onKill, inside: o.inside || null, off: o.off || null, w0: null, hid: o.hid ?? T.hid, data: o.data || null, thread: false, yaw: 0, turned: false,
+      n: o.n || 0, irr: 0, cut: o.cut || 0, abs: !!o.abs, shy: !!o.shy, tame: o.tame || null, tint: 0, outside: !!o.outside,
     };
     f.hpMax = f.hp;
     f.Rw = o.Rw || f.R * T.wk;
@@ -479,6 +506,7 @@ export class Sim {
       f.vg[0] += (f.u[0] - f.vg[0]) * k; f.vg[1] += (f.u[1] - f.vg[1]) * k;
       g[0] += f.vg[0] * dt; g[1] += f.vg[1] * dt;
       // what stands on the page stands in its way too
+      if (this.law && this.law.pen) this.law.pen(this, f, dt);
       if (a[2] < 0.6 && c1 < 0.7 && f.R < 4 && this.land.ground(g[0], g[1], P[3]) > P[2] - 0.6) { this.land.slope(g[0], g[1], P[3], _g); const l = Math.hypot(_g[0], _g[1]) || 1; g[0] -= (_g[0] / l) * 11 * dt; g[1] -= (_g[1] / l) * 11 * dt; }
       const rho = Math.hypot(g[0], g[1]), lim = RIM + 4; if (rho > lim) { g[0] *= lim / rho; g[1] *= lim / rho; }
     }
@@ -499,8 +527,8 @@ export class Sim {
     else {
       const off = c1 * wander(0, f.R);
       f.p[0] = g[0] + R[0] * off; f.p[1] = g[1] + R[1] * off;
-      f.p[2] = lerp(P[2] + wander(2, f.R), f.hh + (1 - inn) * f.drop, a[2]);
-      if (a[2] > 0.5 && f.type !== 'mantle') f.p[2] = Math.max(f.p[2], this.land.ground(f.p[0], f.p[1], P[3]) + f.R * 0.8);
+      f.p[2] = f.abs ? f.hh : lerp(P[2] + f.cut + wander(2, f.R), f.hh + (1 - inn) * f.drop, a[2]);
+      if (a[2] > 0.5 && !f.abs && f.type !== 'mantle') f.p[2] = Math.max(f.p[2], this.land.ground(f.p[0], f.p[1], P[3]) + f.R * 0.8);
     }
     if (a[3] < 0.03 || f.w0 === null) f.w0 = P[3];
     f.p[3] = f.type === 'heart' ? f.inside ? f.inside.p[3] : f.ww : f.type === 'mantle' ? f.ww : lerp(P[3] + 0.3 * f.Rw * Math.sin(f.t * f.hw[3] + f.ph[3]) * (f.type === 'shell' ? 0.2 : 1), f.w0 + f.ww, a[3]);
@@ -510,26 +538,34 @@ export class Sim {
     f.s = profile(dw, f.Rw);
     f.sWall = f.type === 'shell' ? profile(dw, 1.45) : f.type === 'mantle' ? f.s : 0;
     if (f.type === 'sponge') f.solid = Math.exp(-(((this.vd - SPONGE_D) / 0.115) ** 2));
-    this.orient(f, dt);
+    if (f.tame !== 'q') this.orient(f, dt);
+    if (this.law && this.law.foe) this.law.foe(this, f, dt);
 
     const was = f.present;
     f.present = this.isPresent(f);
+    if (f.present && a[2] > 0.7 && inn > 0.9) { const k = this.knows[f.type] || 0; if (k < 1) { this.knows[f.type] = Math.min(1, k + dt * 1.6); if (this.knows[f.type] >= 1) this.ev('know', { type: f.type }); } }
     if (f.present && !was) {
       const N = (this.told ||= {}), k = (N[f.type] ||= [0, -99]);        // said a few times, then only now and again
-      if (!f.seen && this.vd < 2.4 && (k[0] < 3 || this.t - k[1] > 25)) { k[0]++; k[1] = this.t; this.notes.push({ f, t: 0, text: `${f.T.label} enters from ${this.vd < 1.5 ? 'beside' : f.p[2] > P[2] ? 'above' : 'below'}` }); }
+      if (!f.seen && f.T.label && !this.law && this.vd < 2.4 && (k[0] < 3 || this.t - k[1] > 25)) { k[0]++; k[1] = this.t; this.notes.push({ f, t: 0, text: `${f.T.label} enters from ${this.vd < 1.5 ? 'beside' : f.p[2] > P[2] ? 'above' : 'below'}` }); }
       f.seen = true;
     }
 
     if (f.present && f.fire && inn > 0.9 && d > 4.5 && d < 46 && this.P.alive) {
-      f.fire.cd -= dt;
-      f.charge = f.fire.cd < 0.5 ? 1 - Math.max(0, f.fire.cd) / 0.5 : 0;
-      if (f.fire.cd <= 0) { f.fire.cd = f.fire.every || 2.4; f.charge = 0; this.volley(f, f.fire); }
+      const s = f.fire;
+      if (s.beats) {                                                     // on the beat, all together
+        const b = (this.bar * 4) / s.beats + (s.off || 0), k = Math.floor(b); f.charge = b - k > 0.75 ? (b - k - 0.75) * 4 : 0;
+        if (s.k === undefined) s.k = k; if (k !== s.k) { s.k = k; f.charge = 0; if (f.born > (s.first ?? 1)) this.volley(f, s); }
+      } else {
+        s.cd -= dt;
+        f.charge = s.cd < 0.5 ? 1 - Math.max(0, s.cd) / 0.5 : 0;
+        if (s.cd <= 0) { s.cd = s.every || 2.4; f.charge = 0; this.volley(f, s); }
+      }
     } else if (!f.warn) f.charge = 0;
 
     if (f.type === 'gate') { if (inn > 0.6 && Math.hypot(ex, ey) < f.R * 0.85 && this.P.alive && f.pass) f.pass(this); }
-    else if (f.present && this.P.alive && inn > 0.7 && d < 16) {
+    else if (f.present && !f.shy && this.P.alive && inn > 0.7 && d < 16) {
       this.probe(f, P[0], P[1], P[2], P[3]);
-      if (Math.min(softD, wallD) < 0.42) { if (this.P.inv <= 0) this.knock(f, P, 16); this.hurt(f.type); }
+      if (Math.min(softD, wallD) < 0.42) { if (this.P.inv <= 0) this.knock(f, P, 16); this.hurt(f.type, f); }
       // fly through a hoop
       if (f.type === 'ring') {
         qMat(f.q, _m); const x = P[0] - f.p[0], y = P[1] - f.p[1], h = (P[2] - f.p[2]) * a[2], s = _m[1] * x + _m[4] * y + _m[7] * h, off = Math.sqrt(Math.max(0, x * x + y * y + h * h - s * s));
@@ -585,6 +621,10 @@ export class Sim {
       qMul(f.q, qAxis(0, 0, 1, f.t * 0.7, _q), f.q);
     } else if (T === 'bead') {
       qAxis(0, 0, 1, Math.atan2(-f.v[0], f.v[1]), f.q);
+    } else if (T === 'poly') {
+      const h = f.vg && Math.hypot(f.vg[0], f.vg[1]) > 1.2 ? Math.atan2(f.vg[0], f.vg[1]) : to + Math.PI; f.face = wrap((f.face ?? h) + wrap(h - (f.face ?? h)) * damp(f.n < 4 ? 5 : 1.6, dt)); qAxis(0, 0, 1, -f.face, f.q);
+    } else if (T === 'cube' || T === 'knot' || T === 'limb') {
+      /* the law turns these */
     } else if (T === 'mantle') {
       qAxis(0, 0, 1, -f.yaw + 0.12 * Math.sin(f.t * 0.31), f.q);
       qMul(f.q, qAxis(1, 0, 0, 0.14 * Math.sin(f.t * 0.43), _q), f.q);
@@ -594,7 +634,7 @@ export class Sim {
     }
   }
 
-  bolt(x, y, h, w, vx, vy, vh, r = 0.42) { this.bolts.push({ x, y, h, w, vx, vy, vh, r, life: 6.5, near: false, t: this.rand() * 6 }); }
+  bolt(x, y, h, w, vx, vy, vh, r = 0.42, by = null) { const b = { x, y, h, w, vx, vy, vh, r, life: 6.5, near: false, t: this.rand() * 6, n: by ? by.n : 0, by, t0: this.t, x0: x, y0: y, h0: h }; this.bolts.push(b); return b; }
 
   volley(f, s) {
     const P = this.P.p, a = this.a, F = this.F, R = this.R, rx = f.p[0] - P[0], ry = f.p[1] - P[1], fr = rx * F[0] + ry * F[1], lt = (rx * R[0] + ry * R[1]) * a[1];
@@ -602,7 +642,7 @@ export class Sim {
     const tx = P[0] - o[0], ty = P[1] - o[1], th = P[2] - o[2], l = Math.hypot(tx, ty, th) || 1, sp = (s.sp || 12.5) * (a[1] < 0.5 ? 0.85 : 1);
     const d = [tx / l, ty / l, th / l], hl = Math.hypot(d[0], d[1]) || 1, nx = -d[1] / hl, ny = d[0] / hl;
     const n = a[1] < 0.3 ? 1 : s.n || 1, st = f.R * 0.8;
-    const put = (ex, ey, eh, k = 1) => { const m = Math.hypot(ex, ey, eh) || 1; ex /= m; ey /= m; eh /= m; this.bolt(o[0] + ex * st, o[1] + ey * st, o[2] + eh * st, P[3], ex * sp * k, ey * sp * k, eh * sp * k, s.r || 0.42); };
+    const put = (ex, ey, eh, k = 1) => { const m = Math.hypot(ex, ey, eh) || 1; ex /= m; ey /= m; eh /= m; this.bolt(o[0] + ex * st, o[1] + ey * st, o[2] + eh * st, P[3], ex * sp * k, ey * sp * k, eh * sp * k, s.r || 0.42, f); };
     if (s.kind === 'fan') for (let i = 0; i < n; i++) { const g = (i - (n - 1) / 2) * (s.gap || 0.17) * a[1], c = Math.cos(g), z = Math.sin(g); put(d[0] * c - d[1] * z, d[0] * z + d[1] * c, d[2]); }
     else if (s.kind === 'cone') for (let i = 0; i < n; i++) { const g = (i / n) * TAU + f.t, k = s.gap || 0.2, e = k * Math.cos(g) * a[1]; put(d[0] + nx * e, d[1] + ny * e, d[2] + k * Math.sin(g) * a[2]); }
     else if (s.kind === 'burst') {
@@ -618,22 +658,24 @@ export class Sim {
   }
 
   rain(dt) {
-    const P = this.P, p = P.p, cover = (this.tick & 1) === 0;
+    const P = this.P, p = P.p, cover = (this.tick & 1) === 0, law = this.law;
     for (const b of this.bolts) {
       b.life -= dt; b.t += dt;
       b.x += b.vx * dt; b.y += b.vy * dt; b.h += b.vh * dt;
       if (b.x * b.x + b.y * b.y > 4900) { b.life = 0; continue; }
-      if (cover && this.land.ground(b.x, b.y, p[3]) > b.h) { b.life = 0; this.ev('dust', { p: [b.x, b.y, b.h, p[3]] }); continue; }      // hills are cover
+      if (law && law.stops && law.stops(this, b.x, b.y, b.h)) { b.life = 0; this.ev('dust', { p: [b.x, b.y, b.h, p[3]] }); continue; }
+      if (cover && this.land.ground(b.x, b.y, this.wAt(b.x, b.y)) > b.h) { b.life = 0; this.ev('dust', { p: [b.x, b.y, b.h, p[3]] }); continue; }      // hills are cover
       const d = Math.hypot(b.x - p[0], b.y - p[1], b.h - p[2]);
       if (!P.alive || Math.abs(b.w - p[3]) > 1.4) continue;
-      if (d < b.r + P.r) { if (P.inv <= 0) this.hurt('bolt'); b.life = 0; }
+      if (b.tame) continue;
+      if (d < b.r + P.r) { if (law && law.harmless && law.harmless(this, b)) { b.life = 0; this.ev('ting', { p: [b.x, b.y, b.h, b.w] }); continue; } if (P.inv <= 0) this.hurt('bolt', b); b.life = 0; b.struck = true; }
       else if (d < 1.55 * this.mods.graze + b.r && !b.near) {
         b.near = true; this.grazes++; this.score += 5 * this.mult;
         this.tension = Math.min(1, this.tension + 0.022 * this.mods.graze);
         this.ev('graze', { p: [b.x, b.y, b.h, b.w] });
       }
     }
-    if (this.bolts.length) this.bolts = this.bolts.filter((b) => b.life > 0);
+    if (this.bolts.length) { if (law && law.fell) for (const b of this.bolts) if (b.life <= 0) law.fell(this, b); this.bolts = this.bolts.filter((b) => b.life > 0); }
   }
 
   gather(dt) {
@@ -649,7 +691,8 @@ export class Sim {
 
   // ================================================================ one tick
   step(inp, dtr) {
-    this.real += dtr; this.tick++;
+    this.real += dtr; this.tick++; if (!this.beatOutside) this.bar = this.real / BAR;
+    if (this.law && this.law.before) this.law.before(this, inp, dtr);
     this.dial(inp, dtr);
     // turning the dial yourself slows the world, so a fold can be long to look at and quick to use
     const turning = this.yours > 0 ? clamp(Math.abs(this.vdv) / FOLD_RATE, 0, 1) : 0;
@@ -671,10 +714,14 @@ export class Sim {
     this.look(dt);
     this.flyer(inp, dt);
     this.fly(dt);
-    for (const f of this.foes) if (!f.dead) this.foe(f, dt);
-    this.spread(dt);
+    const ft = dt * this.pace;
+    for (const f of this.foes) if (!f.dead) this.foe(f, f.outside ? dt : ft);         // (some things are outside time)
+    this.spread(ft);
     if (this.foes.some((f) => f.dead || f.gone)) this.foes = this.foes.filter((f) => !f.dead && !f.gone);
-    this.rain(dt); this.gather(dt);
+    this.rain(ft); this.gather(dt);
+    if (this.law && this.law.after) this.law.after(this, dt, dtr);
+    for (let d = 2; d < 6; d++) if (this.vd > d - 0.12 && this.seen[d] < 1) this.seen[d] = Math.min(1, this.seen[d] + dt / 5);
+    if (this.a[2] > 0.9) this.after = Math.min(1, this.after + dt / 2.5); else if (this.a[2] < 0.02) this.after = Math.max(0, this.after - dtr / 4.5);
     for (const n of this.notes) n.t += dt;
     if (this.notes.length) this.notes = this.notes.filter((n) => n.t < 2.4 && !n.f.dead);
 

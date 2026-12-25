@@ -1,13 +1,14 @@
 // Everything drawn with a pen over the picture: the dimension dial and its trace, labels,
 // the history of the line, what an inhabitant of the page sees, the gun-sight.
-import { clamp, lerp, smooth, TAU, W_MAX } from '../core.js';
+import { clamp, lerp, smooth, TAU, W_MAX, qMat } from '../core.js';
 import { RIM } from '../land.js';
 import { pageView } from './painter.js';
 import { lineCut } from '../slice.js';
+import { odd } from './odd.js';
 
-const INK = [22, 20, 15], CREAM = [255, 249, 232], RED = [168, 38, 29], HOT = [255, 112, 84], GREY = [141, 137, 126];
-const mixc = (a, b, k) => [0, 1, 2].map((i) => Math.round(lerp(a[i], b[i], k)));
-const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+export const INK = [22, 20, 15], CREAM = [255, 249, 232], RED = [168, 38, 29], HOT = [255, 112, 84], GREY = [141, 137, 126];
+export const mixc = (a, b, k) => [0, 1, 2].map((i) => Math.round(lerp(a[i], b[i], k)));
+export const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 export const FONT = 'ETBook, "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
 
 export class Overlay {
@@ -39,13 +40,15 @@ export class Overlay {
     this.painter = painter; this.G = G;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, W, H); g.lineJoin = 'round'; g.lineCap = 'butt';
     const k = (this.k = smooth(0.40, 0.66, tau)), fg = (this.fg = mixc(INK, CREAM, k)), red = (this.red = mixc(RED, HOT, k)), soft = (this.soft = mixc(GREY, [228, 222, 206], k));
-    if (!G.quiet) {
+    if (!G.quiet && !(G.law && G.law.hides && G.law.hides(G))) {
       if (u < 0.6) this.marey(G, painter, u, dtr, 1 - e);
       if (tau < 0.4 && e < 0.99) this.pageNotes(G, painter, u, tau, e);
       if (e > 0.01 && tau < 0.16) this.eye(G, painter, e * (1 - smooth(0.05, 0.16, tau)));
     } else this.filled = 0;
     if (G.quiet) return;
-    if (G.point > 0.001) { this.point(G, painter); return; }
+    if (u > 0.6 && tau < 0.3) this.hidden(G, painter, u, tau, e);
+    odd(G, 'over', this, painter, u, tau, dtr);
+    if (G.point > 0.001) { if (!(G.law && G.law.kind === 'nought')) this.point(G, painter); return; }
     this.pops(G, painter, fx, tau);
     this.offers(G, painter, ui, tau);
     this.edges(G, painter, u, tau, e);
@@ -56,7 +59,9 @@ export class Overlay {
 
   // ================================================================ the dial, and the trace it writes
   dial(G, ui, dtr) {
-    const g = this.g, R = this.rail, y = (v) => lerp(R.y0, R.y1, (v - 1) / 3), fg = this.fg, red = this.red, soft = this.soft, x = R.x, sz = this.phone ? 15 : 18;
+    // the scale itself can grow a nought, or a five
+    const S = (this.span ||= G.span.slice()), sk = Math.min(1, dtr * 1.6); S[0] += (G.span[0] - S[0]) * sk; S[1] += (G.span[1] - S[1]) * sk;
+    const g = this.g, R = this.rail, y = (v) => lerp(R.y0, R.y1, (v - S[0]) / (S[1] - S[0])), fg = this.fg, red = this.red, soft = this.soft, x = R.x, sz = this.phone ? 15 : 18;
     this.tT += dtr; const span = 14;
     if (this.tT > 0.05) { this.tT = 0; this.trace.unshift([G.vd, G.tide]); if (this.trace.length > span * 20) this.trace.pop(); }
     // over the painting the axis is printed on a slip of paper, and the trace runs out of it
@@ -74,7 +79,7 @@ export class Overlay {
     // a range frame: the axis is only drawn where you can go
     const [lo, hi] = G.reach;
     g.strokeStyle = css(ink, 0.9); g.lineWidth = 1; g.beginPath(); g.moveTo(x, y(lo)); g.lineTo(x, y(hi)); g.stroke();
-    for (let d = 1; d <= 4; d++) {
+    for (let d = Math.ceil(S[0] - 0.6); d <= Math.floor(S[1] + 0.6); d++) {
       const can = d >= lo && d <= hi, on = G.dim === d;
       g.strokeStyle = css(ink, can ? 0.9 : 0.3); g.beginPath(); g.moveTo(x, y(d)); g.lineTo(x + 5, y(d)); g.stroke();
       T(String(d), x + 11, y(d) + sz * 0.3, on ? sz * 1.25 : sz, css(on ? r_ : ink, can ? 1 : 0.32));
@@ -104,6 +109,32 @@ export class Overlay {
       T('winter', cx - w - 9, yy + 4, sz * 0.92, css(INK, a), { italic: true, align: 'right' }); T('autumn', cx + w + 9, yy + 4, sz * 0.92, css(INK, a), { italic: true });
       for (const f of G.foes) if (f.t > 0 && f.type !== 'gate' && Math.abs(f.p[3]) < 7) { const q = cx + (clamp(f.p[3], -6, 6) / W_MAX) * w; g.strokeStyle = css(INK, 0.7 * a); g.beginPath(); g.moveTo(q, yy + 2); g.lineTo(q, yy + 7); g.stroke(); }
     }
+  }
+
+  // ================================================================ what you cannot unsee
+  // A body you have once seen whole you go on seeing whole. On the page the rest of it is dashed in, as a draughtsman
+  // puts in what lies behind the cut.
+  hidden(G, painter, u, tau, e) {
+    const g = this.g, al = (1 - smooth(0.04, 0.26, tau)) * smooth(0.6, 1, u) * (1 - smooth(0, 0.4, e)); if (al < 0.02) return;
+    const s1 = pageView(this.W, this.H).s, P = G.P.p, page = tau < 0.03, at = (x, y) => painter.project(x, y, P[2], page), M = (this._m ||= new Float32Array(9));
+    // above the page the pen is whole, below it the pen lifts: z is measured from the cut
+    const over = [], under = [], edge = (p, q) => { if (p[2] >= 0 && q[2] >= 0) { over.push([p, q]); return; } if (p[2] < 0 && q[2] < 0) { under.push([p, q]); return; } const t = p[2] / (p[2] - q[2]), m = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, 0]; (p[2] >= 0 ? over : under).push([p, m]); (p[2] >= 0 ? under : over).push([m, q]); };
+    const line = (pts, shut) => { let on = false; for (const p of shut ? [...pts, pts[0]] : pts) { const s = at(p[0], p[1]); if (!s) { on = false; continue; } if (on) g.lineTo(s[0], s[1]); else g.moveTo(s[0], s[1]); on = true; } };
+    g.lineWidth = 1; g.setLineDash([4.5, 3.5]); let last = null;
+    for (const f of G.foes) {
+      const k = (G.knows[f.type] || 0) * al * f.grow; if (f.dead || f.t < 0 || f.leaving || k < 0.05 || (!f.present && f.type !== 'bead')) { if (f.type !== 'bead') last = null; continue; }
+      const [x, y] = f.p, r = f.R, z0 = f.p[2] - P[2]; qMat(f.q, M); const X = (a, b, c) => [x + M[0] * a + M[1] * b + M[2] * c, y + M[3] * a + M[4] * b + M[5] * c, z0 + M[6] * a + M[7] * b + M[8] * c]; over.length = under.length = 0;
+      g.strokeStyle = css(mixc(INK, GREY, 0.35), 0.62 * k); g.beginPath();
+      if (f.type === 'ring') { let a = X(0.82 * r, 0, 0); for (let i = 1; i <= 30; i++) { const b = X(0.82 * r * Math.cos((i * TAU) / 30), 0, 0.82 * r * Math.sin((i * TAU) / 30)); edge(a, b); a = b; } }
+      else if (f.type === 'cube') { const a = r / 1.2, c = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => X(i & 1 ? a : -a, i & 2 ? a : -a, i & 4 ? a : -a)); for (const [i, j] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) edge(c[i], c[j]); }
+      else if (f.type === 'shard') line([X(0, -1.5 * r, 0), X(0, 0.9 * r, 0)]);
+      else if (f.type === 'bead') { if (last && Math.hypot(last[0] - x, last[1] - y) < 5) line([last, [x, y]]); last = [x, y]; }
+      else if (f.type === 'poly' || f.type === 'knot' || f.type === 'limb' || f.type === 'heart' || f.type === 'gate') continue;
+      else { const s = at(x, y); if (s) { const q = r * s1 * (f.type === 'keep' ? 0.98 : f.type === 'urchin' ? 1.25 : 1); g.moveTo(s[0] + q, s[1]); g.arc(s[0], s[1], q, 0, TAU); } }
+      for (const e of under) line(e); g.stroke();
+      if (over.length) { g.setLineDash([]); g.strokeStyle = css(mixc(INK, GREY, 0.2), 0.8 * k); g.beginPath(); for (const e of over) line(e); g.stroke(); g.setLineDash([4.5, 3.5]); }
+    }
+    g.setLineDash([]);
   }
 
   // ================================================================ labels on the page

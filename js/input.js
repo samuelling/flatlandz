@@ -18,7 +18,7 @@ export class Input {
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c) && !(e.target.closest && e.target.closest('button, a'))) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(c);
-      if (/^(Digit|Numpad)[1-4]$/.test(c)) this.goto = +c.slice(-1);
+      if (/^(Digit|Numpad)[0-5]$/.test(c)) this.goto = +c.slice(-1) || 0.001;
       if (c === 'Space' || c.startsWith('Shift')) this.once.dash = true;
       if (c === 'KeyV') this.fire('eye'); if (c === 'KeyP' || c === 'Escape') this.fire('pause'); if (c === 'KeyM') this.fire('sound');
     });
@@ -26,14 +26,14 @@ export class Input {
     addEventListener('blur', () => { this.keys.clear(); this.L = this.R = null; this.knobs(); });
     addEventListener('wheel', (e) => { if (e.target.closest && e.target.closest('.scroll')) return; this.wheel -= clamp(e.deltaY * (e.deltaMode ? 18 : 1), -120, 120); }, { passive: true });
 
-    this.target = 1; this.openW = false; this.dragX = this.dragY = 0; this.wake = null;
+    this.target = 1; this.span = [1, 4]; this.openW = false; this.dragX = this.dragY = 0; this.wake = null;
     stage.addEventListener('pointerdown', (e) => {
       if (this.wake) this.wake();
       if (e.pointerType === 'touch') {
         this.setTouch(true);
         const t = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: e.timeStamp, tm: e.timeStamp, vy: 0, far: 0, axis: '', d0: this.target, tick: 0 };
         const r = this.rail;
-        if (r && e.clientX > r.x - 30 && e.clientY > r.y1 - 24 && e.clientY < r.y0 + 24) t.tick = clamp(Math.round(1 + (3 * (r.y0 - e.clientY)) / (r.y0 - r.y1)), 1, 4);
+        if (r && e.clientX > r.x - 30 && e.clientY > r.y1 - 24 && e.clientY < r.y0 + 24) t.tick = 1 + clamp(Math.round(this.span[0] + ((this.span[1] - this.span[0]) * (r.y0 - e.clientY)) / (r.y0 - r.y1)), this.span[0], this.span[1]);
         if (!t.tick && e.clientX < innerWidth * 0.55 && !this.L) this.L = t; else if (!this.R) this.R = t; else if (!this.L) this.L = t;
         this.knobs();
       } else { this.setTouch(false); this.move(e); this.mouse.t = performance.now(); if (e.button === 2) this.once.dash = true; else this.mouse.down = true; }
@@ -49,9 +49,9 @@ export class Input {
         const t = this[s]; if (!t || t.id !== e.pointerId) continue;
         const n = e.timeStamp, ms = n - t.t, dx = t.x - t.x0, dy = t.y - t.y0; this[s] = null;
         if (e.type === 'pointercancel') continue;
-        if (t.far < 13) { if (t.tick) this.goto = t.tick; else if (ms < 280) this.once.dash = true; }
-        else if (s === 'R' && ms < 650 && n - t.tm < 70 && Math.abs(t.vy) > FLICK && t.vy * dy > 0 && Math.abs(dy) > 22 && Math.abs(dy) > 1.2 * Math.abs(dx)) this.goto = clamp(Math.round(t.d0) - Math.sign(dy) * (Math.abs(dy) > 170 ? 2 : 1), 1, 4);
-        else if (t.axis === 'd' && Math.abs(this.target - Math.round(this.target)) < 0.12) this.goto = clamp(Math.round(this.target), 1, 4);      // settles on a whole number when you let go near one
+        if (t.far < 13) { if (t.tick) this.goto = t.tick - 1 || 0.001; else if (ms < 280) this.once.dash = true; }
+        else if (s === 'R' && ms < 650 && n - t.tm < 70 && Math.abs(t.vy) > FLICK && t.vy * dy > 0 && Math.abs(dy) > 22 && Math.abs(dy) > 1.2 * Math.abs(dx)) this.goto = clamp(Math.round(t.d0) - Math.sign(dy) * (Math.abs(dy) > 170 ? 2 : 1), this.span[0], this.span[1]) || 0.001;
+        else if (t.axis === 'd' && Math.abs(this.target - Math.round(this.target)) < 0.12) this.goto = clamp(Math.round(this.target), this.span[0], this.span[1]) || 0.001;      // settles on a whole number when you let go near one
       }
       this.knobs();
     };

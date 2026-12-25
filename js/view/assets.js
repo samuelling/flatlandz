@@ -19,7 +19,7 @@ export function unpack(toc, buf) {
     }
     models[name] = { ...m, name, pos, nor, col, idx: new Uint16Array(I.subarray(m.i0, m.i0 + m.ni)), nv: n };
   }
-  models.sponge = sponge(3);
+  models.sponge = sponge(3); models.cube = cube(); models.prism = prism(60); models.twig = prism(12, 0);
   return models;
 }
 
@@ -47,6 +47,35 @@ function sponge(level) {
     }
   }
   return { name: 'sponge', pos: new Float32Array(pos), nor: new Int8Array(nor), col: new Uint8Array(col), idx: new Uint32Array(idx), nv: pos.length / 3, radius: 1.75 };
+}
+
+// What everybody in Flatland turns out to be: a painted wooden block, two across.
+function cube(r = 0.17) {
+  const pos = [], nor = [], col = [], idx = [], K = 1 - r, U = [-1, -1 + r * 0.45, -K, -0.35, 0.35, K, 1 - r * 0.45, 1], n = U.length, cl = (v) => Math.max(-K, Math.min(K, v));
+  for (let ax = 0; ax < 3; ax++) for (const s of [-1, 1]) {
+    const b = pos.length / 3;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const p = [0, 0, 0]; p[ax] = s; p[(ax + 1) % 3] = U[i]; p[(ax + 2) % 3] = U[j];
+      const q = p.map(cl), d = p.map((v, k) => v - q[k]), l = Math.hypot(...d) || 1, e = Math.max(Math.abs(U[i]), Math.abs(U[j])), g = e > 0.8 ? 1 : 0, t = 0.86 + 0.14 * Math.sin(ax * 2.1 + s + i * 0.7) * Math.cos(j * 1.3);
+      for (let k = 0; k < 3; k++) pos.push(q[k] + (d[k] / l) * r); nor.push(...d.map((v) => Math.round((v / l) * 127)), g ? 127 : 96);
+      col.push(...(g ? [246, 226, 188] : [[74, 26, 96], [92, 30, 92], [60, 28, 104]][ax].map((v) => v * t)), g ? 26 : 0);
+    }
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < n - 1; j++) { const a = b + i * n + j, c = a + n; if (s > 0) idx.push(a, c, c + 1, a, c + 1, a + 1); else idx.push(a, c + 1, c, a, a + 1, c + 1); }
+  }
+  return { name: 'cube', pos: new Float32Array(pos), nor: new Int8Array(nor), col: new Uint8Array(col), idx: new Uint16Array(idx), nv: pos.length / 3, radius: 1.74 };
+}
+
+// A slab or a limb with any number of sides; the shader decides how many (see POLY in glsl.js).
+// Here a corner is only (how far round, how far out, which end), with the facet it belongs to beside it.
+function prism(N, rim = 255) {
+  const pos = [], u = [], col = [], idx = [], put = (a, r, z, m, k, c) => { pos.push(a, r, z); u.push(m, k); col.push(c, 0, 0, 0); return pos.length / 3 - 1; };
+  for (let j = 0; j < N; j++) {
+    const a = j / N, b = (j + 1) / N, m = (j + 0.5) / N, q = [put(a, 1, 0, m, 0, rim), put(b, 1, 0, m, 0, rim), put(b, 1, 1, m, 0, rim), put(a, 1, 1, m, 0, rim)];
+    idx.push(q[0], q[2], q[1], q[0], q[3], q[2]);
+    for (const [z, k] of [[1, 1], [0, -1]]) { const o = [put(a, 1, z, m, k, 255), put(b, 1, z, m, k, 255), put(b, 0.83, z, m, k, 255), put(a, 0.83, z, m, k, 255), put(b, 0.83, z, m, k, 0), put(a, 0.83, z, m, k, 0), put(0, 0, z, m, k, 40)], t = k > 0 ? [0, 2, 1, 0, 3, 2, 5, 6, 4] : [0, 1, 2, 0, 2, 3, 5, 4, 6]; for (const i of t) idx.push(o[i]); }
+  }
+  const nv = pos.length / 3;
+  return { name: 'prism', pos: new Float32Array(pos), nor: new Int8Array(nv * 4).fill(127), col: new Uint8Array(col), idx: new Uint16Array(idx), aU: new Float32Array(u), nv, radius: 1.6 };
 }
 
 export const loadImage = (src) => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; });

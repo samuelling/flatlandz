@@ -7,6 +7,7 @@ import { clamp, lerp, smooth, TAU } from './core.js';
 import { RIM } from './land.js';
 import { SPONGE_D } from './sim.js';
 import { chase, hover, post, dart, swirl, worm, hang, away } from './minds.js';
+import { OTHER } from './other.js';
 
 const wait = (s) => (dt) => (s -= dt) <= 0, PI = Math.PI;
 
@@ -336,6 +337,9 @@ export const PLATES = [
   } },
 ];
 
+export const PART2 = PLATES.length;
+PLATES.push(...OTHER);
+
 // what each kind does if it is not told otherwise
 const NATURE = {
   glome: (o) => chase(o), bead: (o) => chase(o), shard: () => dart(), ring: () => hover({ d: 11, v: 3.4, turn: 2.4 }), urchin: (o) => hover({ d: 16, v: 3.6, turn: 2, ...o }),
@@ -375,14 +379,18 @@ export class Director {
     this.plate = p;
     if (p.eye) G.eyeTarget = 1; else if (this.wasEye) G.eyeTarget = 0;
     this.wasEye = !!p.eye;
+    G.brisk = p.law ? 1.7 : 1; if (this.i >= PART2) G.span = p.span || [Math.min(G.span[0], 1), Math.max(4, G.span[1])];
     yield* this.valley(p.land, p.opts, p.season || 0, p);
-    if (Math.abs(G.tide - p.dim) > 0.02 || G.motion) { G.motion = null; G.foldTo(p.dim, G.vd < 1.5 && p.dim > 2 ? 3 + 1.6 * (p.dim - 1) : 0); G.reach = [Math.min(p.dim, G.dim), Math.max(p.dim, G.dim)]; yield () => !G.motion && Math.abs(G.vd - p.dim) < 0.1; }
+    if (p.law) { G.law = p.law(G, this); G.pace = 1; }
+    if (Math.abs(G.tide - p.dim) > 0.02 || G.motion) { G.motion = null; G.foldTo(p.dim, p.law ? 0.7 + 0.8 * Math.abs(p.dim - G.tide) : G.vd < 1.5 && p.dim > 2 ? 3 + 1.6 * (p.dim - 1) : 0); G.reach = [Math.min(p.dim, G.dim), Math.max(p.dim, G.dim)]; yield () => !G.motion && Math.abs(G.vd - p.dim) < 0.1; }
     this.hits0 = G.hits;
     yield* p.run(this);
+    this.lawless();
     if (G.P.hp < G.P.hpMax) { G.P.hp = p.gentle ? G.P.hpMax : G.P.hp + 1; G.ev('mend'); }
     if (G.hits === this.hits0) { G.score += 500; G.ev('clean', { pts: 500 }); }
-    yield 1.2;
+    if (!p.law) yield 1.2;
   }
+  lawless() { const G = this.G; if (G.law && G.law.end) G.law.end(G); G.law = null; G.pace = 1; G.mute = false; G.tilt = [0, 0]; }
 
   // Between plates the world shuts to a line, and opens again somewhere else: on a line, one
   // valley looks much like another.
@@ -392,12 +400,12 @@ export class Director {
     if (key === here) { this.here = key; G.season = season; title(); return; }
     G.land.plan(name, opts);
     G.foes = G.foes.filter((f) => f.leaving); G.motion = null; G.reach = [1, Math.max(1, G.dim)]; G.pull = 0;
-    if (G.tide > 1.02) G.foldTo(1, 2.2 + 1.3 * (G.tide - 1));
-    yield () => G.vd < 1.012 && G.land.ready;
+    if (G.tide > 1.02 || G.tide < 0.98) G.foldTo(1, p && p.law ? 0.6 + 0.7 * Math.abs(G.tide - 1) : 2.2 + 1.3 * (G.tide - 1));
+    yield () => G.vd < 1.012 && G.vd > 0.988 && G.land.ready;
     G.land.swap(); this.here = key; G.season = season;
     G.foes = []; G.bolts = []; G.shots = []; const P = G.P; P.p[0] = P.p[1] = 0; P.p[3] = season; P.v = [0, 0, 0, 0]; P.lane = P.laneT = 0; G.face(0); G.ev('cut');
     title();
-    yield 1.7;
+    yield p && p.law ? 0.35 : 1.7;
   }
 
   // Three instruments hang about you. You take one by flying into it.
@@ -487,6 +495,10 @@ export class Director {
   unhint() { this.ui.hint('', '', 0); }
   mark(d) { this.ui.mark(d); }
 
+  // ---------------------------------------------------------------- the clock of the music
+  // Until the n-th bar line from here. Part II is counted in bars: something arrives on every one, whether or not you are done with the last.
+  bars(n = 1) { const G = this.G; let to = null; return () => { const b = G.bar; if (to === null || b > to + 3 || b < to - n - 2) to = Math.floor(b + 0.35) + n; return b >= to; }; }
+
   // ---------------------------------------------------------------- waiting
   clear(max = 20) { return (dt) => (max -= dt) <= 0 || !this.G.foes.some((f) => f.wave && !f.dead); }
   thin(k, max = 20) { return (dt) => (max -= dt) <= 0 || this.G.foes.reduce((n, f) => n + (f.wave && !f.dead), 0) <= k; }
@@ -529,6 +541,11 @@ export class Director {
   at(type, o = {}) { return this.G.spawn(type, { at: o.at || this.spot(o.r || 22, o.a || 0), h: o.h, w: o.w, delay: o.delay, fire: o.fire, hp: o.hp, R: o.R, hid: o.hid, onKill: o.onKill, fixed: type === 'keep', mind: o.mind || NATURE[type](o) }); }
   gun(o, i) { return o.fire && i % (o.guns || 1) === 0 ? { ...o.fire, first: (o.fire.first || 2) + i * 0.31 } : null; }
   // from every side, or from along an arc
+  // citizens: a figure of n sides
+  figure(n, o = {}) { const s = o.speed || (n < 4 ? 8 : 6), f = this.G.spawn('cube', { at: o.at || this.spot(o.r || 24, o.a || 0), h: o.h ?? 8, delay: o.delay, fire: o.fire, hp: o.hp || (n < 4 ? 1.6 : n < 5 ? 3 : n < 24 ? 5.5 : 34), R: o.R || 1.45, n, mind: o.mind || (n < 5 ? chase({ v: s, weave: n < 4 ? 0.9 : 0.4 }) : hover({ d: n < 24 ? 13 : 15, v: 5, turn: 2.6 })) }); return f; }
+  // the same people flat, as the page knows them
+  folk(n, m, o = {}) { const arc = o.arc ?? 1.2, L = this.G.law; for (let i = 0; i < m; i++) this.G.spawn('poly', { at: this.spot((o.r || 24) + (i % 2) * 2, (o.a || 0) + arc * ((i + 0.5) / m - 0.5)), h: this.G.level, n, R: o.R || 0.95 + 0.09 * Math.min(n, 12), hp: o.hp || 0.7 + 0.45 * n, delay: (o.delay || 0) + i * 0.06, fire: this.gun(o, i), mind: o.mind || (L && L.folk ? L.folk(o) : chase({ v: o.v || 7.5 })) }); }
+  rank(n, m, o = {}) { const arc = o.arc ?? 1.1; for (let i = 0; i < m; i++) this.figure(n, { ...o, a: (o.a || 0) + arc * ((i + 0.5) / m - 0.5), r: (o.r || 25) + (i % 2) * 2.2, delay: (o.delay || 0) + i * (o.gap ?? 0.06), fire: this.gun(o, i) }); }
   around(type, n, o = {}) { const arc = o.arc ?? TAU; for (let i = 0; i < n; i++) this.at(type, { ...o, a: (o.a || 0) + arc * ((i + 0.5) / n - 0.5), r: (o.r || 24) * (0.94 + 0.12 * this.G.rand()), h: (o.h ?? 8) + 1.6 * (this.G.rand() - 0.5), delay: (o.delay || 0) + i * (o.gap ?? 0.12), fire: this.gun(o, i) }); }
   // a crowd from one side
   pack(type, n, o = {}) {

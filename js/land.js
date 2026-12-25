@@ -25,6 +25,7 @@ export const RECIPES = {
   forest:   { river: 4, bed: 1.8, rough: 1.8, wall: 44, rise: 26, hills: 7, kh: 9.5, trees: 46, side: 900, pine: 0.45, birch: 0.25, rocks: 40 },
   pinewood: { river: 5, bed: 2.0, rough: 1.8, wall: 44, rise: 32, hills: 9, kh: 11, trees: 40, side: 900, pine: 0.85, birch: 0.1, rocks: 46 },
   stacks:   { river: 90, bed: 3.6, rough: 1.0, wall: 47, rise: 30, hills: 15, kh: 14.5, trees: 0, side: 380, pine: 0.5, birch: 0.2, rocks: 40 },
+  lawn:     { river: 4, bed: 1.6, rough: 1.0, wall: 46, rise: 25, hills: 4, kh: 8.5, inner: 27, trees: 12, side: 680, pine: 0.2, birch: 0.45, rocks: 16 },
   open:     { river: 9, bed: 2.4, rough: 1.2, wall: 46, rise: 28, hills: 6, kh: 10, inner: 31, trees: 12, side: 620, pine: 0.4, birch: 0.3, rocks: 26 },
 };
 

@@ -3,7 +3,7 @@
 // by a sheet of paper at uFloor.
 export const VCOM = /* glsl */ `
 precision highp float;
-uniform float uTime, uWv, uNear; uniform vec2 uRt, uPos; uniform vec3 uCam, uWash;   // uRt: which way is right; uPos and uWash: the craft
+uniform float uTime, uWv, uNear; uniform vec2 uRt, uPos, uTilt; uniform vec3 uCam, uWash;   // uRt: which way is right; uPos and uWash: the craft
 vec3 rotQ(vec3 v, vec4 q) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 vec3 g2t(vec3 p) { return vec3(p.x, p.z, -p.y); }
 // Whatever part of a body is under the page is pressed flat against it, in order, so that
@@ -17,7 +17,7 @@ vec3 press(vec3 p) { return p; }
 // In four dimensions the slice you see fans out: straight ahead is your own w, and it runs
 // down into winter on the left and up into autumn on the right, whichever way you face.
 uniform float uFan;
-float wAt(vec2 g) { float x = dot(g - uPos, uRt), k = smoothstep(15.0, 62.0, abs(x)); return clamp(uWv + uFan * sign(x) * k * 7.5, -6.0, 6.0); }
+float wAt(vec2 g) { float x = dot(g - uPos, uRt), k = smoothstep(15.0, 62.0, abs(x)); return clamp(uWv + dot(uTilt, g - uPos) + uFan * sign(x) * k * 7.5, -6.0, 6.0); }
 // Trees part between your eye and your own craft. This is how far one that stands at a, of size s,
 // is from the line between them; the thresholds say what goes first.
 float part(vec3 a, float s, float lo, float hi) {
@@ -32,13 +32,13 @@ precision highp float;
 uniform sampler2D uBrush, uShadow;
 uniform mat4 uShadowM;
 uniform vec3 uCam, uSun, uPaper; uniform vec3 uSeas[15];   // sun, sky, bounce, haze, haze by the sun: winter, summer, autumn of each
-uniform float uFan; uniform vec2 uRt, uPos;
+uniform float uFan; uniform vec2 uRt, uPos, uTilt;
 uniform float uFog, uFogOff, uClipHi, uFloor, uInk, uTime, uWv, uShadowOn, uShadowT, uDpr;
 uniform vec4 uLight[4]; uniform vec3 uLightCol[4];
 varying vec3 vW;
 
 vec3 uSunCol, uSkyAmb, uBounce, uFogCol, uFogSun; float wHere;
-float wAt(vec2 g) { float x = dot(g - uPos, uRt), k = smoothstep(15.0, 62.0, abs(x)); return clamp(uWv + uFan * sign(x) * k * 7.5, -6.0, 6.0); }
+float wAt(vec2 g) { float x = dot(g - uPos, uRt), k = smoothstep(15.0, 62.0, abs(x)); return clamp(uWv + dot(uTilt, g - uPos) + uFan * sign(x) * k * 7.5, -6.0, 6.0); }
 void seasons(vec2 g) {
   wHere = wAt(g); float k = smoothstep(0.05, 0.95, abs(wHere) / 6.0); bool c = wHere < 0.0;
   uSunCol = mix(uSeas[1], c ? uSeas[0] : uSeas[2], k); uSkyAmb = mix(uSeas[4], c ? uSeas[3] : uSeas[5], k); uBounce = mix(uSeas[7], c ? uSeas[6] : uSeas[8], k);
@@ -114,7 +114,9 @@ vec3 section(float style, vec2 local, vec2 world, float flash, float solid) {
   c = mix(c, vec3(0.72, 0.16, 0.11), flash * 0.55);
   return mix(c, style < 0.5 ? vec3(0.659, 0.149, 0.114) : style > 3.5 && style < 6.5 ? vec3(0.55, 0.53, 0.48) : ink, solid);
 }
-uniform float uSolid, uSlit, uSlitX, uFade, uHalf;
+uniform float uSolid, uSlit, uSlitX, uFade, uHalf, uRelic, uAfter; uniform sampler2D uMask;
+// Where you have been above the page some paint stays on it, and just after you come down all of it is still in your eyes.
+float bare(vec2 g, vec3 b) { float m = texture2D(uMask, g / 112.0 + 0.5).r + (b.g - 0.5) * 0.7 + (b.r - 0.5) * 0.25; return 1.0 - max(uRelic * smoothstep(0.34, 0.62, m), 0.8 * uAfter); }
 void slit() { if (abs(gl_FragCoord.x - uSlitX) > uSlit) discard; }
 `;
 
@@ -241,7 +243,7 @@ void main() {
   c *= mix(vec3(1.0), vec3(0.74, 0.78, 0.88), sh * 0.8);
   c = mix(c, uPaper, (1.0 - uFrame) * smoothstep(70.0, 240.0, dist - uFogOff));
 #ifdef PAGE
-  gl_FragColor = vec4(c, uFade);
+  gl_FragColor = vec4(c, uFade * bare(g, brush(g * 0.043)));
 #else
   gl_FragColor = vec4(c, 0.0);
 #endif
@@ -272,7 +274,7 @@ void main() {
   vec3 N = normalize(vN);
 #ifdef PAGE
   slit(); if (length(vW.xz) > uHalf + 2.0) discard;
-  gl_FragColor = vec4(section(uStyle, vL.xy, vec2(vW.x, -vW.z), 0.0, uSolid), uFade);
+  gl_FragColor = vec4(section(uStyle, vL.xy, vec2(vW.x, -vW.z), 0.0, uSolid), uFade * mix(1.0, bare(vec2(vW.x, -vW.z), vec3(0.5)), 0.7));
 #else
   if (!gl_FrontFacing) {
     if (uClipHi < 9e3) { gl_FragColor = vec4(section(uStyle, vL.xy, vec2(vW.x, -vW.z), 0.0, 0.0), 0.0); return; }
@@ -324,7 +326,7 @@ void main() {
   if (vW.y > uClipHi) discard;
 #ifdef PAGE
   slit(); if (length(vW.xz) > uHalf + 2.0) discard;
-  gl_FragColor = vec4(section(5.0, vW.xz, vec2(vW.x, -vW.z), 0.0, uSolid * 0.6), uFade);
+  gl_FragColor = vec4(section(5.0, vW.xz, vec2(vW.x, -vW.z), 0.0, uSolid * 0.6), uFade * bare(vec2(vW.x, -vW.z), vec3(0.5)));
 #else
   vec3 N = normalize(vN);
   if (!gl_FrontFacing) {
@@ -413,17 +415,41 @@ void main() {
 }`;
 
 // ================================================================ bodies: the craft, the creatures, what they throw
-export const BODY_V = VCOM + /* glsl */ `
+// A figure with any number of sides, or none that you can count: corners are walked round, so it can gain or lose one smoothly, or be knocked crooked.
+const POLYFN = /* glsl */ `
+#ifdef POLY
+attribute vec2 aU; attribute vec4 iE;                  // which facet, which face | sides, how wide the far end is, how crooked, seed
+vec2 corner(float k, float n) { float a = 6.2831853 * k / n; return vec2(sin(a), cos(a)) * (1.0 + iE.z * (fract(mod(k, n) * 0.618034 + iE.w * 7.13) - 0.55) * 1.1); }
+vec2 walk(float u, float n) { float t = u * n, k = floor(t); return mix(corner(k, n), corner(k + 1.0, n), t - k); }
+vec2 gon(float u) { float n = floor(iE.x), f = iE.x - n; vec2 a = walk(u, n); return f < 0.001 ? a : mix(a, walk(u, n + 1.0), f); }
+vec3 facet(vec3 p, out vec3 n) {
+  float m = 6.2831853 * (iE.x > 23.5 ? aU.x : (floor(aU.x * iE.x) + 0.5) / iE.x); n = abs(aU.y) < 0.5 ? vec3(sin(m), cos(m), 0.0) : vec3(0.0, 0.0, aU.y);
+  return vec3(gon(p.x) * p.y * mix(1.0, iE.y, p.z), p.z - 0.5);
+}
+// rank has its colours: iron for the rank and file, ochre for tradesmen, then crimson, violet, and the pale gold of those who say they have no corners
+vec3 rank(float n, float rim) {
+  if (n > 99.0) return vec3(0.86, 0.22, 0.13);                              // you
+  vec3 a = n < 3.5 ? vec3(0.20, 0.30, 0.42) : n < 4.5 ? vec3(0.62, 0.42, 0.16) : n < 5.5 ? vec3(0.62, 0.17, 0.14) : n < 7.5 ? vec3(0.46, 0.10, 0.30) : n < 13.0 ? vec3(0.34, 0.12, 0.46) : vec3(0.86, 0.74, 0.50);
+  return mix(a, n < 13.0 ? vec3(0.97, 0.88, 0.68) : vec3(0.52, 0.30, 0.14), rim);
+}
+#endif
+`;
+export const BODY_V = VCOM + POLYFN + /* glsl */ `
 attribute vec4 aN, aC;
 attribute vec3 iP, iS; attribute vec4 iQ, iM;          // place, stretch, turn | flash, phase, style, glow
 uniform float uFlex;
 varying vec3 vW, vN, vL; varying vec4 vC, vM; varying float vA;
 void main() {
-  vec3 q = position;
+#ifdef POLY
+  vec3 n, q = facet(position, n), p = rotQ(q * iS, iQ) + iP;
+  vL = q; vC = vec4(rank(iE.x, aC.r), aC.g); vA = 1.0;
+#else
+  vec3 q = position, n = aN.xyz;
   q.z += uFlex * q.x * q.x;
   vec3 p = rotQ(q * iS, iQ) + iP;
-  vL = position; vW = press(g2t(p)); vN = g2t(rotQ(aN.xyz / max(iS, vec3(1e-3)), iQ));
-  vC = aC; vA = aN.w; vM = iM;
+  vL = position; vC = aC; vA = aN.w;
+#endif
+  vW = press(g2t(p)); vN = g2t(rotQ(n / max(iS, vec3(1e-3)), iQ)); vM = iM;
   gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
 export const BODY_F = FCOM + /* glsl */ `
@@ -443,7 +469,8 @@ void main() {
   seasons(uPos);
   vec3 b = brushTri(vL * 2.0 + vM.y, N, 0.30), V = normalize(uCam - vW);
   float nv = max(dot(N, V), 0.0);
-  vec3 c = vC.rgb;
+  vec3 c = vC.rgb; float age = vM.z > 0.55 && vM.z < 1.45 ? clamp((vM.z - 1.0) / 0.4, -1.0, 1.0) : 0.0;
+  c = age > 0.0 ? mix(c, mix(vec3(0.60, 0.44, 0.22), vec3(0.86, 0.72, 0.46), b.r) * (0.5 + 0.9 * dot(c, vec3(0.33))), age * 0.92) : mix(c, vec3(0.42, 0.60, 0.44) * (0.6 + 0.6 * dot(c, vec3(0.33))), -age * 0.85);
   // creatures from elsewhere shift colour toward their edges
   vec3 ir = 0.5 + 0.5 * cos(6.283 * (vec3(0.0, 0.33, 0.62) + (1.0 - nv) * 0.85 + vM.y * 0.1 + b.g * 0.25));
   c = mix(c, ir * vec3(0.95, 0.65, 1.0), uIrid * pow(1.0 - nv, 1.6) * 0.62);
@@ -472,13 +499,17 @@ void main() {
 }`;
 
 // An ink line round a body, for as long as the world is still partly a drawing.
-export const LINE_V = VCOM + /* glsl */ `
+export const LINE_V = VCOM + POLYFN + /* glsl */ `
 attribute vec4 aN; attribute vec3 iP, iS; attribute vec4 iQ, iM;
 uniform float uFlex, uInk, uDpr; uniform vec2 uRes; varying vec3 vW; varying float vSt;
 void main() {
-  vec3 q = position; q.z += uFlex * q.x * q.x;
+#ifdef POLY
+  vec3 m, q = facet(position, m);
+#else
+  vec3 q = position, m = aN.xyz; q.z += uFlex * q.x * q.x;
+#endif
   vW = g2t(rotQ(q * iS, iQ) + iP); vSt = iM.z;
-  vec3 n = g2t(rotQ(aN.xyz / max(iS, vec3(1e-3)), iQ));
+  vec3 n = g2t(rotQ(m / max(iS, vec3(1e-3)), iQ));
   mat4 M = projectionMatrix * viewMatrix; vec4 c = M * vec4(vW, 1.0); vec2 d = (M * vec4(n, 0.0)).xy * uRes; float l = length(d);
   c.xy += (l > 1e-5 ? d / l : vec2(0.0)) / (uRes * 0.5) * c.w * 1.7 * uDpr * smoothstep(0.0, 0.5, uInk);
   c.z += 0.0002 * c.w; gl_Position = c;
@@ -638,6 +669,7 @@ void main() {
   else if (k < 2.5) a = max(aa(l - vR * 0.42), aa(abs(l - vR + w) - w));              // a bolt: a ringed dot
   else if (k < 3.5) { vec2 q = abs(vQ); a = aa(abs(q.x - q.y) * 0.7071 - w) * aa(max(q.x, q.y) - vR * 0.8); }   // a cross where something ended
   else if (k < 4.5) { vec2 q = abs(vQ); a = aa(max(q.x - 1.0 * uDpr, q.y - vR)); }      // a stroke
+  else if (k > 9.5) { float n = k - 10.0, s = 6.2831853 / n, g = atan(vQ.x, vQ.y), d = l * cos(g - s * floor(g / s + 0.5)) - vR * cos(s * 0.5); a = max(aa(d + 1.3 * uDpr), aa(abs(d + w) - w)); }   // thrown by someone with n sides
   else { float g = atan(vQ.y, vQ.x) * 12.0 / 6.283; a = aa(abs(l - vR * 0.8) - vR * 0.2) * aa((abs(fract(g) - 0.5) - 0.08) * l * 0.5); }  // rays
   vec3 c = vB.y < 0.5 ? vec3(0.086, 0.078, 0.059) : vB.y < 1.5 ? vec3(0.659, 0.149, 0.114) : vec3(0.55, 0.53, 0.48);
   gl_FragColor = vec4(c, a * vB.z * uSegA);
@@ -742,7 +774,7 @@ void main() { vec2 d = (uSunS - vUv) / 26.0, p = vUv + d * h(gl_FragCoord.xy); f
 export const FINAL_F = /* glsl */ `
 precision highp float;
 uniform sampler2D tIn, tTen, tBloom, tRays, uBrush; uniform vec2 uRes, uPx, uSunS;
-uniform vec3 uSunNow, uPaper; uniform float uBloomK, uRayK, uFlashK, uHurt, uVig, uSat, uBulge, uPoint, uOil, uOilS;
+uniform vec3 uSunNow, uPaper; uniform float uNeg, uBloomK, uRayK, uFlashK, uHurt, uVig, uSat, uBulge, uPoint, uOil, uOilS;
 varying vec2 vUv;
 #ifndef TAPS
 #define TAPS 4
@@ -769,6 +801,7 @@ void main() {
   float l = dot(p, vec3(0.3, 0.59, 0.11)); p = mix(vec3(l), p, uSat);
   c = mix(c, p, notInk);
   c = mix(c, c * mix(vec3(1.0), vec3(0.72, 0.70, 0.80), smoothstep(0.16, 0.62, dot(q, q)) * uVig), notInk);
+  if (uNeg > 0.001) { float y = dot(c, vec3(0.3, 0.59, 0.11)); vec3 neg = uPaper * (0.90 - 0.34 * (y - 0.45)) - (c - y) * 0.95; c = mix(mix(vec3(y), c, 0.85) * 0.85 + 0.15, clamp(neg, 0.0, 1.0), uNeg); }
   c += uFlashK * vec3(0.20, 0.17, 0.12);
   c = mix(c, vec3(0.62, 0.10, 0.08), uHurt * smoothstep(0.08, 0.5, dot(q, q)));
   gl_FragColor = vec4(c, 1.0);

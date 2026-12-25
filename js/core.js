@@ -64,5 +64,15 @@ export function qMat(q, m) {                       // row-major 3x3
 // exactly how a ball's cross-section shrinks as the cutting plane leaves its centre.
 export const profile = (dw, Rw) => { const t = dw / Rw; return t * t >= 1 ? 0 : Math.sqrt(1 - t * t); };
 
+// A figure with n sides: a point a share u of the way round it. Knocked crooked by irr. (The shader has the same sum: POLYFN.)
+const cornerOf = (k, n, irr, seed) => { const a = TAU * k / n, h = (k % n) * 0.618034 + seed * 7.13, r = 1 + irr * (h - Math.floor(h) - 0.55) * 1.1; return [Math.sin(a) * r, Math.cos(a) * r]; };
+const walk = (u, n, irr, seed) => { const t = u * n, k = Math.floor(t), a = cornerOf(k, n, irr, seed), b = cornerOf(k + 1, n, irr, seed); return [a[0] + (b[0] - a[0]) * (t - k), a[1] + (b[1] - a[1]) * (t - k)]; };
+export function gon(n, irr = 0, seed = 0) {
+  const n0 = Math.floor(n), f = n - n0, out = [];
+  if (f < 0.001 && n0 < 13) { for (let k = 0; k < n0; k++) out.push(cornerOf(k, n0, irr, seed)); return out; }
+  for (let i = 0; i < 60; i++) { const a = walk(i / 60, n0, irr, seed), b = f < 0.001 ? a : walk(i / 60, n0 + 1, irr, seed); out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); }
+  return out;
+}
+
 export const NAMES = ['', 'Lineland', 'Flatland', 'Spaceland', 'Hyperland'];
 export const W_MAX = 6;                            // kata -6 (winter) ... home 0 (summer) ... ana +6 (autumn)
