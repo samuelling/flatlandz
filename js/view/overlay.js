@@ -49,7 +49,7 @@ export class Overlay {
     if (G.quiet) return;
     if (u > 0.6 && tau < 0.3) this.hidden(G, painter, u, tau, e);
     odd(G, 'over', this, painter, u, tau, dtr);
-    if (G.point > 0.001) { if (!(G.law && G.law.kind === 'nought')) this.point(G, painter); return; }
+    if (G.point > 0.001) { if (!(G.law && G.law.kind === 'nought')) this.point(G, painter); else this.dial(G, ui, dtr); return; }
     this.pops(G, painter, fx, tau);
     this.offers(G, painter, ui, tau);
     this.edges(G, painter, u, tau, e);
@@ -66,7 +66,7 @@ export class Overlay {
     this.tT += dtr; const span = 14;
     if (this.tT > 0.05) { this.tT = 0; this.trace.unshift([G.vd, G.tide]); if (this.trace.length > span * 20) this.trace.pop(); }
     // over the painting the axis is printed on a slip of paper, and the trace runs out of it
-    const kp = smooth(0.12, 0.45, clamp(G.vd - 2, 0, 1)), ink = INK, r_ = RED, pad = this.phone ? 15 : 24, wd = this.phone ? 27 : 36;
+    const kp = Math.max(smooth(0.12, 0.45, clamp(G.vd - 2, 0, 1)), G.law && G.law.kind === 'nought' ? smooth(0, 0.3, G.point) : 0), ink = INK, r_ = RED, pad = this.phone ? 15 : 24, wd = this.phone ? 27 : 36;
     if (this.k > 0.02) { g.shadowColor = `rgba(20,14,24,${0.7 * this.k})`; g.shadowBlur = 5 * this.dpr; }
     for (const [i, col, w] of [[1, css(soft, 0.9), 1], [0, css(red, 0.95), 1.4]]) {
       g.beginPath(); g.moveTo(x - 9, y(i ? G.tide : G.vd));

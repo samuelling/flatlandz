@@ -150,3 +150,19 @@ LAWS.thread = {
   },
 };
 import { cellOf as CELLS } from '../laws.js';
+
+// ---------------------------------------------------------------- Pointland
+// The whole window is the one place there is. As it opens it draws in to a line.
+const PAPER = [255, 255, 248], ROSE = [168, 38, 29];
+LAWS.nought = {
+  over(L, G, O, P) {
+    const k = G.point; if (k < 0.002) return; const g = O.g, W = O.W, H = O.H, soft = O.calm ? 0.4 : 1, x = P.lineX || W / 2, w = lerp(5, W * 1.02, Math.pow(k, 0.8));
+    let c = mixc(PAPER, INK, 0.9 * L.v * soft); c = mixc(c, ROSE, 0.86 * L.you * soft); c = mixc(c, [214, 96, 70], 0.5 * L.lit * (L.v > 0.3 ? 1 : 0.35)); L.dark = 1 - (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 255;
+    g.fillStyle = css(c, smooth(0, 0.25, k)); g.fillRect(x - w, 0, w * 2, H); const ink = L.dark > 0.45 ? PAPER : INK, sz = Math.min(W * 0.112, 58), a = smooth(0.7, 1, k), T = (s, y, size, al, o = {}) => O.text(s, W / 2, y, size, css(o.col || ink, al * a), { align: 'center', flat: true, ...o });
+    if (L.title > 0) { const t = smooth(0, 0.5, L.title) * smooth(0, 0.6, L.t); T('Part II', H * 0.40, sz * 0.5, t); T('Other Worlds', H * 0.40 + sz * 1.1, sz * 1.12, t); for (const [i, s] of ['O brave new worlds,', 'that have such people in them!'].entries()) T(s, H * 0.40 + sz * (2.1 + i * 0.52), sz * 0.4, 0.85 * t, { italic: true }); return; }
+    // what he takes for his own thoughts, one word to a blow
+    const line = (ws, y0, al) => ws.forEach((s, i) => T(s, y0 + i * sz * 1.12, sz, al * (i === ws.length - 1 && al === 1 ? 1 : 0.86), { italic: true })); const y0 = H * 0.42;
+    if (L.said.length) line(L.said, y0, 1);
+    if (L.best && L.best.t < 0.5) T(String(L.best.pts), H * 0.8 - L.best.t * 26, L.best.q > 2 ? 26 : 18, 1 - L.best.t * 2);
+  },
+};

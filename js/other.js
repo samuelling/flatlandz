@@ -2,12 +2,30 @@
 // a pull up and out of it, and the same world again, which you cannot see the old way.
 import { clamp, lerp, smooth, TAU } from './core.js';
 import { chase, hover, post, dart } from './minds.js';
-import { Ranks, Families, Strangers, Thread } from './laws.js';
+import { Ranks, Families, Strangers, Thread, Nought, SOLILOQUY } from './laws.js';
 
 const PI = Math.PI;
 
 export const OTHER = [
-  { no: 'X', name: 'The Thread', dim: 1, land: 'maze', law: (G) => new Thread(G), *run(d) {
+  { no: 'IX', name: 'Pointland', dim: 0, land: 'open', span: [0, 4], law: (G) => new Nought(G), *run(d) {
+    const G = d.G, L = G.law, S = SOLILOQUY; G.reach = [0, 0]; if (!d.titled) { d.titled = true; L.title = 3.3; L.t = 0; yield 3; }
+    let b = Math.ceil(G.bar + 0.2); const at = (n) => () => G.bar >= n - 0.12, bar = (pat, words) => L.bar(b++, pat, words), b0 = b;
+    d.say('There is one place, and everything is in it.', 4.5); d.hint('Space, when it is darkest.', 'Tap, when it is darkest.', 8);
+    bar('x...x...'); bar('x...x...'); bar('x.x.x...', S[0]); bar('x.x.x.x.', S[1]); bar('x...o...'); bar('x.o.x.o.'); bar('x.xx..x.', S[2]); bar('x.o.xx.o'); bar('xx.xx.x.', S[3]); L.bar(b, 'x.......');
+    yield at(b0 + 2); d.unhint(); d.say('He takes every blow for a thought of his own.', 4.5);
+    yield at(b0 + 4); d.say('When it is red, it is you.', 4.5);
+    yield at(b0 + 8); d.say('He is perfectly happy.', 3.5);
+    yield at(b + 0.12);
+    // and out of it: every way there is, one after another
+    L.go = true; G.P.dashCd = 0.4; G.reach = [0, 1]; G.ev('unfold', { n: 1 }); G.foldTo(1, 1.5); d.say('A point that moves leaves a line.', 4); G.mute = false;
+    for (const [r, a, i] of [[17, 0, 0], [20, PI, 0], [23, 0, 1], [26, PI, 1], [29, 0, 2], [32, PI, 2], [35, 0, 3], [38, PI, 3]]) d.at('glome', { r, a, h: 8, delay: 0.3 + i * 0.1 }); yield d.bars(2);
+    d.lawless(); G.reach = [1, 2]; G.ev('unfold', { n: 2 }); G.foldTo(2, 1.5); d.say('A line that moves leaves a page.', 4); d.around('glome', 9, { r: 19, h: 8 }); yield d.bars(1); d.around('glome', 9, { r: 23, h: 8 }); yield d.bars(1);
+    G.reach = [1, 3]; G.ev('unfold', { n: 3 }); G.foldTo(3, 1.5); d.say('A page that moves leaves a space.', 4); d.flock('glome', 20, { h: 9 }); yield d.bars(1); d.around('glome', 10, { r: 24, h: 9 }); yield d.bars(1);
+    G.reach = [1, 4]; G.ev('unfold', { n: 4 }); G.foldTo(4, 1.6); d.say('And a space that moves\u2014', 3.4); d.around('glome', 10, { r: 20, h: 9, w: 3 }); d.around('glome', 10, { r: 25, h: 9, w: -3 }); yield d.bars(2);
+    yield d.any(d.clear(4), d.bars(2));
+  } },
+
+  { no: 'X', name: 'The Thread', dim: 1, pick: true, land: 'maze', law: (G) => new Thread(G), *run(d) {
     const G = d.G, L = G.law;
     G.reach = [1, 1];
     d.say('Lineland. Everyone keeps the place he was born in.', 4.5);
@@ -25,7 +43,7 @@ export const OTHER = [
     d.unhint(); L.queue(G, 30, 16, -1, { v: 9 }); G.foldTo(1, 2.4); yield d.bars(1);
     d.say('Now you know what is on the other side of the hedge.', 4.5); d.hint('Space steps across the fold.', 'Tap to step across the fold.', 9);
     L.queue(G, 34, 20, -1, { v: 11 }); L.queue(G, -40, 20, 1, { v: 11 }); yield d.bars(2);
-    L.queue(G, 30, 22, -1, { v: 12 }); yield d.bars(1);
+    L.queue(G, 30, 22, -1, { v: 12 }); yield d.bars(1); G.reach = [1, 3];
     const k = L.crown(G, 40); d.hearts = [k]; d.hearts.name = 'the King of Lineland'; d.say('The King. He is the longest line there is, and he has never seen his own back.', 5); yield d.bars(1);
     for (let i = 0; i < 8 && !k.dead; i++) { L.queue(G, i % 2 ? 30 : -30, 14, i % 2 ? -1 : 1, { v: 11 }); yield d.any(() => k.dead, d.bars(1)); }
     yield d.any(() => k.dead, d.bars(3)); d.hearts = null; d.unhint(); if (!k.dead) k.gone = true; else d.say('Fool, he had said, Space is Length.', 4);
@@ -66,7 +84,7 @@ export const OTHER = [
     yield d.any(d.clear(9), d.bars(3));
   } },
 
-  { no: 'XII', name: 'Strangers', dim: 2, land: 'lawn', opts: { no: 5 }, law: (G) => new Strangers(G), *run(d) {
+  { no: 'XII', name: 'Strangers', dim: 2, pick: true, land: 'lawn', opts: { no: 5 }, law: (G) => new Strangers(G), *run(d) {
     const G = d.G, L = G.law, she = L.bring(G, 1.5, -27, 0.02, 1, { name: 'an elephant', care: 58 }), calf = L.bring(G, 8, -37, 0.02, 0.66, { name: 'and her calf', ph: 0.4, care: 58 });
     G.reach = [2, 2];
     d.say('Strangers have been reported. Four stout ones, and one that will not keep still.', 5);

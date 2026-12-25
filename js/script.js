@@ -368,7 +368,7 @@ export class Director {
   *main() {
     if (!this.endless) for (; this.i < PLATES.length; this.i++) {
       yield* this.open(PLATES[this.i]);
-      if (this.i > 0 && this.i < PLATES.length - 1) yield* this.pick();
+      const p = PLATES[this.i]; if (p.law ? p.pick : this.i > 0) yield* this.pick();
     }
     if (!this.endless) { yield* this.finale(); }
     for (;;) { yield* this.appendix(); yield* this.pick(); }
