@@ -76,6 +76,7 @@ export class Families {
   }
   // Nobody touches a founder, and until you have seen what they are there is always one more of them than you can shoot.
   safe(b) { return !this.known && (b.gen < 3 || !!b.heir); }
+  wounded(G, f) { if (f.type !== 'poly' || !f.data || !this.safe(f.data)) return false; f.hp = f.hpMax; return true; }
   kin() {
     return (f, G, dt, ux, uy, d) => {
       const b = f.data, w = 0.75 * Math.sin(f.t * (1.1 + f.seed) + f.ph[0]) * smooth(3, 14, d), c = Math.cos(w), z = Math.sin(w), v = 3.6 + 1.3 * f.seed; f.hh = G.level;

@@ -284,7 +284,7 @@ export const PLATES = [
       const e = smooth(0, 6, f.t), r = clamp((x - 20) * 0.35, -2.4, lerp(7, 3.4, e));
       f.u[0] = ux * r - uy * 1.6; f.u[1] = uy * r + ux * 1.6; f.k = 1.2; f.hh = lerp(40, 14.5, e) + 2 * Math.sin(f.t * 0.61);
       // it follows you through w, but slowly, and it tires
-      f.ww += clamp(G2.P.p[3] - f.ww, -1, 1) * 0.42 * clamp(1 - (f.t - 50) / 30, 0, 1) * dt;
+      f.ww += clamp(G2.P.p[3] - f.ww, -1, 1) * 0.42 * clamp(1 - (f.t - 30) / 20, 0, 1) * dt;
       return false;
     } });
     m.ww = G.P.p[3];
@@ -301,7 +301,9 @@ export const PLATES = [
       if (one.dead && two.dead) break;
       G.volley(m, k % 3 === 2 ? { kind: 'burst', n: 50, sp: 12 } : { kind: 'cone', n: 9, sp: 13.5, gap: 0.26 });
       if (k % 4 === 1) { d.at('shard', { r: 23, a: -1.3, h: 12 }); d.at('shard', { r: 23, a: 1.3, h: 12, delay: 0.6 }); }
-      if (k % 5 === 3) d.pack('glome', 6, { r: 27, a: k % 2 ? 2.2 : -2.2, h: 9 });
+      if (k % 2 === 1) d.pack('glome', 6, { r: 27, a: k % 4 > 1 ? 2.2 : -2.2, h: 9 });
+      // it cannot keep this up: after a while the hearts begin to fail by themselves
+      if (k === 21) d.say('It is tiring.', 4); if (k > 20) for (const f of [one, two]) if (!f.dead) { f.hp -= 6; f.flash = 1; if (f.hp <= 0) G.kill(f, f.p); }
       k++;
     }
     d.unhint();
@@ -382,7 +384,7 @@ export class Director {
     G.brisk = p.law ? 1.7 : 1; if (this.i >= PART2) G.span = p.span || [Math.min(G.span[0], 1), Math.max(4, G.span[1])];
     yield* this.valley(p.land, p.opts, p.season || 0, p);
     if (p.law) { G.law = p.law(G, this); G.pace = 1; }
-    if (Math.abs(G.tide - p.dim) > 0.02 || G.motion) { G.motion = null; G.foldTo(p.dim, p.law ? 0.7 + 0.8 * Math.abs(p.dim - G.tide) : G.vd < 1.5 && p.dim > 2 ? 3 + 1.6 * (p.dim - 1) : 0); G.reach = [Math.min(p.dim, G.dim), Math.max(p.dim, G.dim)]; yield () => !G.motion && Math.abs(G.vd - p.dim) < 0.1; }
+    if (Math.abs(G.tide - p.dim) > 0.02 || G.motion) { G.motion = null; G.foldTo(p.dim, p.law ? 0.7 + 0.8 * Math.abs(p.dim - G.tide) : G.vd < 1.5 && p.dim > 2 ? 3 + 1.6 * (p.dim - 1) : 0); G.reach = [Math.min(p.dim, G.dim), Math.max(p.dim, G.dim)]; const there = () => !G.motion && Math.abs(G.vd - p.dim) < 0.1; if (!p.law && this.i > 1 && p.dim > 1) { yield this.any(there, () => G.vd > 1.35); this.around('glome', 5 + this.i, { r: 24, h: 8, v: 6.5 }); yield this.any(there, () => G.vd > 2.2); this.around('glome', 5 + this.i, { r: 25, h: 9, v: 6.5, a: 1 }); } yield there; }
     this.hits0 = G.hits;
     yield* p.run(this);
     this.lawless();
@@ -405,7 +407,9 @@ export class Director {
     G.land.swap(); this.here = key; G.season = season;
     G.foes = []; G.bolts = []; G.shots = []; const P = G.P; P.p[0] = P.p[1] = 0; P.p[3] = season; P.v = [0, 0, 0, 0]; P.lane = P.laneT = 0; G.face(0); G.ev('cut');
     title();
-    yield p && p.law ? 0.35 : 1.7;
+    // the shooting does not stop for the turning of a page
+    if (!(p && p.law) && !this.endless && this.i > 0) for (const [r, a] of [[19, 0], [21, PI], [25, 0], [27, PI], [31, 0], [33, PI]]) this.at('glome', { r, a, h: 8, delay: 0.25 });
+    yield p && p.law ? 0.35 : 1.5;
   }
 
   // Three instruments hang about you. You take one by flying into it.
