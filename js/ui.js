@@ -42,7 +42,7 @@ export class UI {
     const no = G.law && G.law.kind === 'nought', k = Math.round(Math.max(smooth(0.12, 0.45, clamp(G.vd - 2, 0, 1)), no ? smooth(0, 0.3, G.point) : 0) * 24) / 24;
     this.put('k', k, () => { this.root.setProperty('--shade', k); });
     this.put('fade', no ? 1 : Math.round((1 - smooth(0, 0.3, G.point)) * 20) / 20, (v) => { this.root.setProperty('--there', v); });
-    this.shown += (G.score - this.shown) * Math.min(1, dt * 9); if (Math.abs(G.score - this.shown) < 1) this.shown = G.score;
+    const pts = Math.max(0, G.score - (G.law && G.law.struck || 0)); this.shown += (pts - this.shown) * Math.min(1, dt * 9); if (Math.abs(pts - this.shown) < 1) this.shown = pts;
     this.put('score', Math.round(this.shown), (v) => { this.scoreE.textContent = comma(v); });
     G.recent = G.recent.filter((r) => G.t - r.t < 14); const ds = new Set(G.recent.map((r) => r.d)), key = [1, 2, 3, 4].map((d) => +ds.has(d)).join('');
     this.put('mult', key, () => { this.times.textContent = ds.size > 1 ? '×' + ds.size : ''; this.pips.forEach((p, i) => p.classList.toggle('on', ds.has(i + 1))); });

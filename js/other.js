@@ -2,7 +2,7 @@
 // a pull up and out of it, and the same world again, which you cannot see the old way.
 import { clamp, lerp, smooth, TAU } from './core.js';
 import { chase, hover, post, dart } from './minds.js';
-import { Ranks, Families, Strangers, Thread, Nought, SOLILOQUY, One } from './laws.js';
+import { Ranks, Families, Strangers, Thread, Nought, SOLILOQUY, One, Undone } from './laws.js';
 
 const PI = Math.PI;
 
@@ -133,6 +133,19 @@ export const OTHER = [
     for (const [r, a] of [[16, 0], [18, 2.1], [18, -2.1], [16, 1], [17, -1]]) { born(r, a); d.folk(3, 6, { a: a + PI }); yield d.bars(1); }
     yield d.any(() => !L.alive, d.bars(3));
     d.dismiss();
+  } },
+
+  { no: 'XV', name: 'It Did Not Happen', dim: 2, land: 'lawn', opts: { no: 4 }, law: (G) => new Undone(G), *run(d) {
+    const G = d.G, L = G.law, gun = { guns: 2, fire: { kind: 'aim', beats: 4, sp: 12 } }; G.reach = [2, 2];
+    d.say('The Council is in session.', 4); d.folk(3, 9, { a: 0.6 }); yield d.bars(1); d.folk(3, 9, { a: -1.4 }); yield d.bars(1); d.folk(4, 6, { a: 2.7, ...gun }); yield d.bars(1);
+    const at = d.spot(11, 0.2); L.visit(G, at); d.say('A Stranger. He says that he is a Sphere.', 4); d.folk(3, 10, { a: 0.3 }); yield d.bars(1); d.folk(5, 5, { a: 1.4, guns: 1, fire: { kind: 'fan', n: 3, beats: 4, sp: 12 } }); yield d.bars(1);
+    d.say('There were witnesses.', 3.5); d.folk(3, 11, { a: -2.4 }); yield d.bars(1); d.folk(4, 8, { a: 0, ...gun }); yield d.bars(1); d.folk(3, 10, { a: 2 }); yield d.bars(1);
+    // out: the last eight bars, all at once
+    L.stop(G); G.reach = [2, 3]; G.foldTo(3, 1.5); d.say('By order of the Council, none of this happened.', 4.5); yield d.bars(1);
+    d.hint('Every thread was somebody. Cut the knots, and they will not be back.', 'Every thread was somebody. Cut the knots, and they will not be back.', 5); yield d.bars(2);
+    // and back through it
+    d.unhint(); G.foldTo(2, 1.3); yield () => G.vd < 2.25; L.back(G); d.say('It is taken back.', 3); yield d.bars(2); d.hint('Be where you were, and your shots come home.', 'Be where you were, and your shots come home.', 6);
+    yield () => L.T <= 0.01; L.struck = 0; d.unhint(); d.say('The record has been corrected.', 3.5); G.ev('amen'); yield d.bars(1);
   } },
 
   { no: 'XVII', name: 'The One', dim: 2, land: 'lawn', opts: { no: 9 }, boss: true, span: [0, 5], law: (G) => new One(G), *run(d) {

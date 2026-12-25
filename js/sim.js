@@ -718,6 +718,8 @@ export class Sim {
     if (this.land.job && !this.land.ready) this.land.work(3);           // the next valley, a little at a time
 
     this.look(dt);
+    // while the page itself moves, what is on it goes with it
+    if (this.was_ !== undefined && this.was_ !== this.level && this.a[2] < 0.98) { const by = (this.level - this.was_) * (1 - this.a[2]); if (Math.abs(by) < 1) { for (const b of this.bolts) b.h += by; for (const s of this.shots) s.h += by; } } this.was_ = this.level;
     this.flyer(inp, dt);
     this.fly(dt);
     const ft = dt * this.pace;

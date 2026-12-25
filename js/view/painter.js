@@ -352,7 +352,7 @@ export class Painter {
     mk('ring', 14, { ghost: true }); mk('keep', 10, { ghost: true, trans: 0.25 }); mk('shell', 10, { ghost: true }); mk('urchin', 12, { ghost: true }); mk('bead', 72, { ghost: true, trans: 0.2 });
     mk('sponge', 2, { irid: 0.35, ghost: true }); mk('mantle', 1, { irid: 0.5, gloss: 0.7, ghost: true });
     mk('bolt', 420, { irid: 0, shadow: false, page: false, orb: true });
-    mk('cube', 72, { irid: 0.18, gloss: 0.9, ghost: true }); mk('prism', 220, { poly: true, irid: 0, gloss: 0.7, trans: 0.05 }); mk('twig', 900, { poly: true, irid: 0, gloss: 0.4, trans: 0.12, shadow: false });
+    mk('cube', 72, { irid: 0.18, gloss: 0.9, ghost: true }); mk('prism', 220, { poly: true, irid: 0, gloss: 0.7, trans: 0.05 }); mk('twig', 1500, { poly: true, irid: 0, gloss: 0.4, trans: 0.12, shadow: false });
     for (const [k, n] of [['ele_body', 3], ['ele_head', 3], ['ele_earL', 3], ['ele_earR', 3], ['ele_thigh', 12], ['ele_shin', 12]]) mk(k, n, { irid: 0, trans: k[4] === 'e' ? 0.3 : 0.06, gloss: 0.12 });
     const gold = new Uint8Array(models.bolt.col.length); for (let i = 0; i < gold.length; i += 4) { gold[i] = 255; gold[i + 1] = 214; gold[i + 2] = 120; gold[i + 3] = 255; }
     models.shot = { ...models.bolt, col: gold }; mk('shot', 200, { irid: 0, shadow: false, page: false, line: false });

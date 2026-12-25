@@ -186,3 +186,33 @@ LAWS.one = {
     const n = Math.ceil(L.sides), x = clamp(s[0] + f.R * s1 * (page ? 1 : 0.5) + 14, 8, O.W - 110), y = s[1] + 5; O.text(n + (n === 1 ? ' side' : ' sides'), x, y, O.phone ? 17 : 19, css(O.fg), { italic: true });
   },
 };
+
+// ---------------------------------------------------------------- It Did Not Happen
+LAWS.undone = {
+  bodies(L, G, P, add) {
+    const a = G.a[2], p = G.P.p;
+    if (L.mode === 'back' && L.T > 0 && G.vd > 1.2) { const g = L.meAt(L.T); add('craft', g[0], g[1], p[2] - 0.02 * a, [0, 0, Math.sin(-g[2] / 2), Math.cos(-g[2] / 2)], 1, 0, L.here ? 1 : 2, 1, 0, 0, 0.5); }
+    if (a < 0.004 || L.mode === 'rec') return; const S = P.body.twig, top = L.T + 0.05, z = (t) => L.zAt(t);
+    for (const t of L.tracks) {
+      if (t.fade >= 1 || (L.mode === 'back' && t.cut)) continue; const n = t.s.length / 3, r = 0.13 + 0.045 * Math.min(t.n, 8), o = { style: 1, flash: t.cut ? 1 - t.fade : 0 }, k = 1 - t.fade; let A = null;
+      for (let i = 0; i < n + 3; i += 4) { const j = Math.min(i, n - 1), T = Math.min((t.i0 + j) * SAMPLE_, t.e); if (T > top) break; const B = [t.s[j * 3], t.s[j * 3 + 1], z(T) - 7 * t.fade * t.fade]; if (A && (Math.abs(A[2] - B[2]) > 0.01)) rod(S, A, B, r * k, r * k, t.n, o); A = B; if (j === n - 1) break; }
+    }
+    const M = L.me, m = M.length / 3; let A = null; for (let i = 0; i < m; i += 3) { const T = i * SAMPLE_; if (T > top) break; const B = [M[i * 3], M[i * 3 + 1], z(T)]; if (A) rod(S, A, B, 0.17, 0.17, 100, { style: 0 }); A = B; }
+    L.rounds.slice(-170).forEach((b) => { if (b.t > top || b.e - b.t < 0.2) return; const e = Math.min(b.e, top); rod(S, [b.x, b.y, z(b.t)], [b.x + b.vx * (e - b.t), b.y + b.vy * (e - b.t), z(e)], 0.05, 0.05, 54, { style: 0 }); });
+    L.mine.forEach((s, i) => { if (i % 2 || s.t > top || s.e - s.t < 0.05) return; const e = Math.min(s.e, top); rod(S, [s.x, s.y, z(s.t)], [s.x + s.vx * (e - s.t), s.y + s.vy * (e - s.t), z(e)], 0.032, 0.032, 60, { style: 0, glow: 1 }); });
+    const b = L.ball; if (b && b.t < top) P.body.nucleus.add(b.x, b.y, z(b.t), b.R, b.R, b.R, [0, 0, 0, 1], 0, 3, 1, 0.6);
+    for (const f of L.knots) if (!f.dead && !f.gone && f.t > 0 && f.grow > 0.05) { const k = f.R * (0.92 + 0.14 * Math.sin(G.real * 6 + f.seed * 9)) * f.grow; P.body.nucleus.add(f.p[0], f.p[1], f.p[2], k, k, k, f.q, Math.min(1, f.flash), f.seed * 9, 2, 1); }
+  },
+  marks(L, G, P, mark, H) {
+    if (L.mode !== 'back' || G.a[2] > 0.5) return; const T = L.T;
+    for (const s of L.mine) if (!s.home && T <= s.e && T > s.t) { const k = T - s.t; mark(s.x + s.vx * k, s.y + s.vy * k, 0.95, -Math.atan2(-s.vx, -s.vy), 4, 1, 0.95, 3); }
+    for (const w of L.wounds) if (!w.done && w.t < T && T - w.t < 4) { const k = (T - w.t) / 4; mark(w.p[0], w.p[1], 1.4 + 5 * k, 0, 1, 1, 1 - k * 0.6, 8); mark(w.p[0], w.p[1], 0.8, 0, 3, 1, 1 - k, 5); }
+  },
+  // Having seen all of it at once, you know where every one of them is going to have been
+  over(L, G, O, P, u, tau) {
+    if (L.mode !== 'back' || tau > 0.3 || u < 0.5) return; const g = O.g, page = tau < 0.03, k = 1 - smooth(0.05, 0.3, tau), at = (x, y) => P.project(x, y, page ? G.P.p[2] : G.level, page), T = L.T; g.setLineDash([4, 4]); g.lineWidth = 1; g.strokeStyle = css(mixc(INK, [141, 137, 126], 0.35), 0.6 * k); g.beginPath();
+    for (const t of L.tracks) { if (!t.body || t.done) continue; for (let i = 0; i <= 5; i++) { const s = T - i * 0.3; if (s < t.a) break; const q = L.on(t, s), a = at(q[0], q[1]); if (!a) break; if (i) g.lineTo(a[0], a[1]); else g.moveTo(a[0], a[1]); } } g.stroke();
+    g.strokeStyle = css([168, 38, 29], 0.75 * k); g.lineWidth = 1.4; g.beginPath(); for (let i = 0; i <= 16; i++) { const s = T - i * 0.2; if (s < 0) break; const q = L.meAt(s), a = at(q[0], q[1]); if (!a) break; if (i) g.lineTo(a[0], a[1]); else g.moveTo(a[0], a[1]); } g.stroke(); g.setLineDash([]);
+  },
+};
+const SAMPLE_ = 0.1;

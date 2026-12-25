@@ -445,3 +445,64 @@ export class One {
   hurt(G) { const S = G.selves.filter((s) => s.k > 0.5); if (G.a[4] < 0.5 || !S.length) return false; const s = S[(G.rand() * S.length) | 0]; s.k = 0; s.cd = 4; G.P.inv = 0.8; G.ev('perhaps', { p: G.P.p.slice() }); return true; }
   end(G) { G.selves.length = 0; for (const q of this.list) q.f.gone = true; }
 }
+
+// ================================================================ It Did Not Happen
+// Eight bars go by and are written down. Stood on end they are a solid: everybody in them is a thread, you are the red one,
+// and a circle that came, grew, dwindled and went is a Sphere. Then the page sinks back down through it, and all of it is taken back.
+const SAMPLE = 0.1;
+export class Undone {
+  constructor(G) { this.kind = 'undone'; this.mode = 'rec'; this.T = 0; this.end_ = 0; this.rate = 1.6; this.home = G.level; this.tracks = []; this.by = new Map(); this.rounds = []; this.mine = []; this.me = []; this.wounds = []; this.next = 0; this.knots = []; this.struck = 0; this.gain0 = G.score; this.hh = G.level; this.known = 0; this.relic = 0; this.still = 0; this.homes = 0; this.ball = null; }
+  end(G) { G.level = this.home; this.struck = 0; }
+  zAt(t) { return this.home + t * this.rate; }
+  meAt(t) { const n = this.me.length / 3 - 1; if (n < 1) return [0, 0, 0]; const k = clamp(t / SAMPLE, 0, n - 1e-3), i = Math.floor(k), f = k - i, M = this.me; return [lerp(M[i * 3], M[i * 3 + 3], f), lerp(M[i * 3 + 1], M[i * 3 + 4], f), M[i * 3 + 2]]; }
+  on(t, T) { const n = t.s.length / 3 - 1; if (n < 1) return [t.s[0], t.s[1], t.s[2]]; const k = clamp(T / SAMPLE - t.i0, 0, n - 1e-3), i = Math.floor(k), f = k - i; return [lerp(t.s[i * 3], t.s[i * 3 + 3], f), lerp(t.s[i * 3 + 1], t.s[i * 3 + 4], f), t.s[i * 3 + 2]]; }
+
+  // He comes in at a point, grows, and goes: he says he is a Sphere
+  visit(G, at) {
+    const f = G.spawn('poly', { at, h: G.level, n: 60, R: 0.2, hp: 1e6, fixed: true, enter: 0.01, wave: false, mind: () => false }); f.loose = f.shy = f.ball = true; this.ball = { f, x: at[0], y: at[1], t: this.T + 2.5, R: 4 }; G.ev('visit', { p: [at[0], at[1], G.level] });
+  }
+  girth(T) { const b = this.ball, k = b ? (T - b.t) / 2.5 : 2; return Math.abs(k) < 1 ? b.R * Math.sqrt(1 - k * k) : 0; }
+  deaf(G, f) { return !!f.ball; }
+
+  before(G) {
+    const b = this.ball; if (b && b.f) { const r = this.girth(this.T); b.f.R = Math.max(0.15, r); b.f.g[0] = b.x; b.f.g[1] = b.y; b.f.hh = G.level; if (r <= 0 && (this.mode === 'back' ? this.T < b.t : this.T > b.t)) { b.f.gone = true; b.f = null; } else for (const f of G.foes) if (f.type === 'poly' && !f.ball && !f.dead && f.born > 0.4 && Math.hypot(f.g[0] - b.x, f.g[1] - b.y) < r + f.R * 0.7) G.kill(f, f.p); }
+  }
+  after(G, dt) {
+    if (this.mode === 'rec') this.write(G, dt); else if (this.mode === 'still') { this.still += dt; for (const t of this.tracks) if (t.cut) t.fade = Math.min(1, t.fade + dt * 1.4); } else if (this.mode === 'back') this.unwrite(G, dt);
+  }
+  write(G, dt) {
+    this.T += dt; G.level = this.zAt(this.T); const T = this.T;
+    for (const b of G.bolts) { if (!b.rec) this.rounds.push(b.rec = { x: b.x, y: b.y, vx: b.vx, vy: b.vy, t: T, e: T, n: b.n, done: false }); b.rec.e = T; }
+    for (const s of G.shots) { if (!s.rec) this.mine.push(s.rec = { x: s.x, y: s.y, vx: s.vx, vy: s.vy, t: T, e: T, home: false }); s.rec.e = T; }
+    if (T < this.next) return; const i = Math.round(this.next / SAMPLE); this.next += SAMPLE; const p = G.P.p; this.me.push(p[0], p[1], G.P.head);
+    for (const f of G.foes) { if (f.type !== 'poly' || f.ball || f.t < 0 || f.dead || f.gone) continue; let t = this.by.get(f.id); if (!t) { t = { n: f.n, R: f.R, hp: f.hpMax, i0: i, a: T, e: T, died: false, s: [], cut: false, fade: 0, body: null, done: false }; this.by.set(f.id, t); this.tracks.push(t); } t.s.push(f.g[0], f.g[1], f.face ?? 0); t.e = T; }
+  }
+  killed(G, f) {
+    if (f.type === 'knot') { f.data.cut = true; G.score += 60; return; }
+    if (this.mode === 'rec') { const t = this.by.get(f.id); if (t) { t.died = true; t.e = this.T; t.s.push(f.g[0], f.g[1], f.face ?? 0); } } else if (f.track) { f.track.cut = true; f.track.done = true; G.score += 30; }
+  }
+  hurt(G) { if (this.mode === 'rec') this.wounds.push({ t: this.T, p: [G.P.p[0], G.P.p[1]], done: false }); return false; }
+
+  stop(G) {
+    this.mode = 'still'; this.still = 0; this.end_ = this.T; this.gain = Math.max(0, G.score - this.gain0); this.known = 1; for (const f of G.foes) if (f.type === 'poly' && !f.dead) f.gone = true; G.bolts.length = 0; G.shots.length = 0; if (this.ball) this.ball.f = null; this.hh = G.level; G.ev('stop'); G.ev('insight', { p: G.P.p.slice() });
+    for (const t of this.tracks) if (t.died) { const q = this.on(t, t.e), f = G.spawn('knot', { at: [q[0], q[1]], h: this.zAt(t.e), abs: true, fixed: true, wave: false, enter: 0.4, delay: 0.35 + 0.02 * (this.end_ - t.e), hp: 1.1, R: 0.8 }); f.data = t; f.loose = true; this.knots.push(f); }
+  }
+  back(G) { this.mode = 'back'; for (const f of this.knots) if (!f.dead) f.gone = true; this.knots = []; if (this.ball) this.ball.f = null; G.ev('rewind', { secs: this.T }); }
+  height(G, hT, dt) { if (G.a[2] < 0.55) { this.hh = G.level; return G.level; } const to = this.mode === 'still' ? lerp(G.level + 1, this.home + 5, smooth(1.2, 5, this.still)) : G.level + 1; this.hh += clamp(to - this.hh, -13 * dt, 22 * dt); return Math.max(this.hh, G.land.ground(G.P.p[0], G.P.p[1], G.P.p[3]) + 3.2); }
+  rise(G) { return G.a[2] < 0.55 ? 4.5 : 6; }
+
+  raise(G, t) {
+    const q = this.on(t, this.T), f = G.spawn('poly', { at: [q[0], q[1]], h: G.level, n: t.n, R: t.R, hp: t.hp, fixed: true, enter: 0.01, mind: (f) => { const q = this.on(t, this.T); f.g[0] = q[0]; f.g[1] = q[1]; f.hh = G.level; f.face = q[2]; return false; } }); f.loose = true; f.track = t; f.tame = 'q'; f.back = true; if (t.died) G.ev('undie', { p: [q[0], q[1], G.level, G.P.p[3]], f }); return f;
+  }
+  foe(G, f) { if (f.track) { f.q[0] = f.q[1] = 0; f.q[2] = Math.sin(-f.face / 2); f.q[3] = Math.cos(-f.face / 2); } }
+  unwrite(G, dt) {
+    if (this.T <= 0) return; this.T = Math.max(0, this.T - dt); const T = this.T, P = G.P, p = P.p; G.level = this.zAt(T); this.struck = this.gain * (1 - T / this.end_);
+    for (const t of this.tracks) { if (t.done) continue; if (t.cut) { t.done = true; continue; } if (T <= t.e && T >= t.a) { if (!t.body) t.body = this.raise(G, t); } else if (T < t.a) { if (t.body) t.body.gone = true; t.done = true; } }
+    const b = this.ball; if (b && !b.f && !b.seen && this.girth(T) > 0) { b.seen = true; const f = (b.f = G.spawn('poly', { at: [b.x, b.y], h: G.level, n: 60, R: 0.2, hp: 1e6, fixed: true, enter: 0.01, wave: false, mind: () => false })); f.loose = f.shy = f.ball = true; }
+    for (const r of this.rounds) if (!r.done && r.e >= T) { r.done = true; if (r.e - r.t < 0.15) continue; const b = G.bolt(r.x + r.vx * (T - r.t), r.y + r.vy * (T - r.t), G.level, p[3], -r.vx, -r.vy, 0); b.life = T - r.t; b.n = r.n; b.back = true; }
+    // your own come home; if you are there to meet them, so much the better
+    const g = this.meAt(T), here = Math.hypot(g[0] - p[0], g[1] - p[1]) < 2.6; this.here = here;
+    for (const s of this.mine) if (!s.home && T <= s.t) { s.home = true; if (here && P.alive) { this.homes++; G.score += 15; G.tension = Math.min(1, G.tension + 0.02); G.ev('home', { p: p.slice(), n: this.homes }); if (this.homes % 40 === 0 && P.hp < P.hpMax) { P.hp++; G.ev('mend', { p: p.slice(), patch: true }); } } }
+    for (const w of this.wounds) if (!w.done && T <= w.t) { w.done = true; if (Math.hypot(w.p[0] - p[0], w.p[1] - p[1]) < 3.6 && P.alive) { P.hp = Math.min(P.hpMax, P.hp + 1); G.ev('unhurt', { p: p.slice() }); G.ev('mend', { p: p.slice(), patch: true }); } }
+  }
+}
