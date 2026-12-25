@@ -715,7 +715,7 @@ export class Painter {
     U.uFan.value = 0; U.uClipHi.value = P[2]; U.uFloor.value = P[2]; U.uCam.value.copy(c.position); U.uDpr.value = (sr / pv.s) * 1.7; U.uRes.value.set(n, n); U.uFrame.value = 1; U.uFade.value = 1; U.uSegA.value = 1; U.uSolid.value = 0; U.uSlit.value = 1e6;
     r.setRenderTarget(this.grt); r.setClearColor(0xfffff8, 1); r.clear(); r.render(this.page, c); for (const l of this.layers) { r.clearDepth(); r.render(l.scene, c); } r.render(this.top, c);
     const q = this.centre(), u = this.mG.uniforms, k = Math.sin(L.phi) ** 2; u.uQ.value.set(q[0] - (this.rgt[0] * this.shift[0] * this.W) / 2 / pv.s - (this.fwd[0] * this.shift[1] * this.H) / 2 / pv.s, q[1] - (this.rgt[1] * this.shift[0] * this.W) / 2 / pv.s - (this.fwd[1] * this.shift[1] * this.H) / 2 / pv.s);
-    u.uC.value.set(L.c[0], L.c[1]); u.uR2.value.set(this.rgt[0], this.rgt[1]); u.uF2.value.set(this.fwd[0], this.fwd[1]); u.uSpan.value.set(this.W / pv.s, this.H / pv.s); u.uPhi.value = L.phi; u.uD.value = 1 + 9 * k; u.uSig.value = 1 + (this.W < this.H ? 2.5 : 3.2) * k;
+    u.uC.value.set(L.c[0], L.c[1]); u.uR2.value.set(this.rgt[0], this.rgt[1]); u.uF2.value.set(this.fwd[0], this.fwd[1]); u.uSpan.value.set(this.W / pv.s, this.H / pv.s); u.uPhi.value = L.phi; u.uD.value = 1 + 9 * k; u.uSig.value = 1 + (this.W < this.H ? 2.5 : 2.4) * k;
     r.setRenderTarget(null); r.setViewport(0, 0, this.bw, this.bh); r.setScissorTest(false); U.uClipHi.value = 1e4; U.uDpr.value = this.dpr; this.pass(this.mG, null);
   }
 

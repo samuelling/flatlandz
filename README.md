@@ -1,6 +1,6 @@
 # Flatlandz
 
-A shooter in one, two, three and four dimensions. Play it at **https://linglab.org/flatlandz/**
+A shooter in every dimension from nought to five. Play it at **https://linglab.org/flatlandz/**
 
 One valley, and everything in it, cut down to a page, then to a line, then opened out past space. You turn the dimension yourself, and it is your best weapon: what is closed in one is open in the next.
 
@@ -9,7 +9,7 @@ It is made for an iPhone held upright, and works sideways and on a computer too.
 | | iPhone | keyboard and mouse |
 |---|---|---|
 | fly anywhere (you aim and fire by yourself) | left thumb | W A S D; the mouse aims if you move it |
-| turn the dimension | flick up or down on the right; drag to hold in between; tap the ruler | 1 2 3 4, scroll, or Z X |
+| turn the dimension | flick up or down on the right; drag to hold in between; tap the ruler | number keys, scroll, or Z X |
 | slide along the fourth axis | drag sideways on the right | Q E |
 | roll clear | tap | space |
 | see from inside | the eye button | V |
@@ -28,6 +28,20 @@ The world has a *tide*, the dimension it is resting at, which sometimes swells s
 
 Collisions are worked out once, in the full world, and every lower view inherits them.
 
+## Part II, Other Worlds
+
+Nine more plates. Each has one strange law of space or time, and makes the same three moves on the bars of the music: a law that binds you, a pull up and out of it, and the same place again, which you cannot see the old way. Whatever you have once seen whole you go on seeing whole: paint stays on the page where you have been above it, hidden lines are dashed in, and the music keeps a little of its upper parts.
+
+- **IX Pointland.** No dimensions. The window is one place and everything is in it, so all you can know is when. The King takes every blow for a thought of his own. Then a point moves and leaves a line, a line leaves a page, a page leaves a space, and a space...
+- **X The Thread.** Lineland, where nobody can pass anybody. The line turns out to be folded (it is Moore's closed version of Hilbert's curve) into a hedge maze, and once you know that, you can step across the fold.
+- **XI The Ranks.** You are worth as many sides as you have; you can only hurt your equals and only your betters can hurt you. They are all sections of the same cube.
+- **XII Strangers.** Four stout ones, one that will not keep still, one very thin. They are an elephant. Keep the others off her feet.
+- **XIII Upward, Not Northward.** Every child has one side more than his father and the crowd doubles by the bar. The third axis is time: the crowd is one family tree, and it can be cut at the root.
+- **XIV Inside Out.** A prison, which has no roof. Then the page is wrapped round a globe, turned over and laid flat, and everybody else is inside.
+- **XV It Did Not Happen.** Your last eight bars, stood on end as a solid made of threads, and then taken back: the dead get up, your shots come home, and where you were hurt you can be unhurt.
+- **XVI The Old Order.** Now is a slice, and how you move tilts it. Ahead of you it is later and behind you it is earlier, so fly at a man and he is old, fly from him and he is a boy.
+- **XVII The One.** The Chief Circle has three hundred and sixty sides, and there is always an odd number of him, because there is only one of him, going up through the page and back down and up. The fifth axis is *perhaps*. Then he loses his sides, down to a point, where he is perfectly happy.
+
 ## Files
 
     index.html, css/        the title page, the paper slips, the sheets
@@ -35,16 +49,20 @@ Collisions are worked out once, in the full world, and every lower view inherits
     js/land.js              the valley: three heights for every point, one per season
     js/sim.js               the rules, with no graphics in them
     js/minds.js             how the creatures move
-    js/script.js            what happens: eight plates, a finale, and appendices without end
+    js/script.js            what happens: the eight plates of Part I, a finale, and appendices without end
+    js/other.js             what happens in Part II, bar by bar
+    js/laws.js              the strange laws of Part II, one class to each
     js/slice.js             cuts meshes with a plane, live
     js/view/painter.js      the renderer: page, slab, painting
     js/view/glsl.js         its shaders
+    js/view/odd.js          how those laws are drawn
     js/view/overlay.js      everything drawn with a pen: the dial, the line's history, the eye
     js/audio.js             plays the score: one tune, heard with as many voices as there are dimensions
     js/app.js               what the page asks of the iPhone app when it runs inside it
     js/input.js, ui.js, main.js
     sw.js, manifest.webmanifest   home-screen install and offline start
     tools/models.py         builds every model in Blender (pip install bpy; python3 tools/models.py)
+    tools/elephant.py       builds the elephant
     tools/build_textures.py builds the brush texture
     tools/score/            plays the score on modelled instruments (felt piano, bowed strings, wood, choir, glass) and writes assets/sound
     ios/                    the iPhone app around the page
@@ -55,8 +73,8 @@ No build step: it is a static site of ES modules. Serve the folder and open it (
 
 `ios/Flatlandz.xcodeproj` wraps this same page: a build step copies it into the app, which serves it from inside, so it runs with no signal, takes the whole screen, keeps a second copy of your progress and lets you feel the dimension turn over. `ios/tools` walks it through every plate on a simulated iPhone.
 
-Handy query strings: `?all` unlocks every plate, `?q=0`, `?q=1` or `?q=2` fixes the painting quality.
+Handy query strings: `?all` marks every plate as reached, `?q=0`, `?q=1` or `?q=2` fixes the painting quality.
 
 ## Credits
 
-Type is [ET Book](https://github.com/edwardtufte/et-book). Rendering uses [three.js](https://threejs.org). The brushwork is an anisotropic Kuwahara filter after Kyprianidis, Kang and Döllner. The run chart is after Charles Joseph Minard, and the idea is after Edwin A. Abbott, *Flatland*, 1884.
+Type is [ET Book](https://github.com/edwardtufte/et-book). Rendering uses [three.js](https://threejs.org). The brushwork is an anisotropic Kuwahara filter after Kyprianidis, Kang and Döllner. The run chart is after Charles Joseph Minard, the lion in the cage is H. Pétard's, the one electron is John Wheeler's, and the idea is after Edwin A. Abbott, *Flatland*, 1884, whose words are the ones in quotation marks.

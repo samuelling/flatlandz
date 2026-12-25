@@ -134,7 +134,7 @@ h2 { font-weight: 400; font-style: italic; font-size: clamp(32px, 4vw, 54px); li
   #words { left: calc(8px + var(--sl)); right: 124px; width: auto; top: calc(48px + var(--st)); }
   #offer { left: calc(8px + var(--sl)); right: calc(60px + var(--sr)); width: auto; transform: none; top: calc(150px + var(--st)); padding: 6px 10px 10px; column-gap: 10px; font-size: 14px; line-height: 1.2; }
   .boss #words { top: calc(96px + var(--st)); }
-  #card div { bottom: auto; top: 0; padding: 3px 14px 9px 9px; } #card span { font-size: clamp(38px, 12vw, 72px); } #card b { font-size: 17px; }
+  #card div { bottom: auto; top: 0; padding: 3px 14px 9px 9px; } #card span { font-size: min(12vw, 72px, calc(152vw / var(--len, 12))); } #card b { font-size: 17px; }
   #say { font-size: 17px; line-height: 1.27; padding: 6px 10px 8px 9px; } #hint { font-size: 16px; line-height: 1.27; padding: 5px 10px 7px 9px; margin-top: 5px; }
   #card.on ~ #say, #card.on ~ #hint { opacity: 0; }
   #buttons { left: auto; right: calc(8px + var(--sr)); bottom: auto; top: calc(94px + var(--st)); padding: 0 3px; gap: 2px; }

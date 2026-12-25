@@ -22,7 +22,7 @@ final class TouchTests: XCTestCase {
         until(120, "the title page") { $0.s == "title" }
 
         // Plate IV: there you may turn the dimension yourself
-        let plate = app.webViews.buttons["IV"].firstMatch
+        let plate = app.webViews.buttons["Plate IV, Hyperland"].firstMatch
         XCTAssertTrue(plate.waitForExistence(timeout: 20), "no button for plate IV")
         plate.tap()
         until(30, "a plate button starts the flight") { $0.s == "play" }

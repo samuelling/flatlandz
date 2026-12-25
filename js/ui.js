@@ -15,11 +15,12 @@ export class UI {
 
   // ---------------------------------------------------------------- what the script asks for
   plate(p, i) {
-    this.no.textContent = p.no; this.name.textContent = p.name; const c = this.card.firstElementChild.children; c[0].textContent = p.no.startsWith('App') ? p.no : 'Plate ' + p.no; c[1].textContent = p.name;
-    this.show('card', 4.6); this.hush('say'); if (this.G) this.G.ev('plate'); if (this.onPlate) this.onPlate(i);
+    this.no.textContent = p.no; this.name.textContent = p.name; const c = this.card.firstElementChild.children; c[0].textContent = p.no.startsWith('App') ? p.no : 'Plate ' + p.no; c[1].textContent = p.name; c[1].style.setProperty('--len', p.name.length);
+    this.show('card', p.law ? 2.3 : 4.6); this.hush('say'); if (this.G) this.G.ev('plate'); if (this.onPlate) this.onPlate(i);
   }
-  say(text, secs) { this.sayE.textContent = text; this.show('say', secs); }
-  hint(keys, touch, secs) { if (!secs) { this.hush('hint'); return; } this.hintE.textContent = this.touch ? touch : keys; this.show('hint', secs); }
+  // (on a phone the name of the plate stands where the words go, so they wait for it)
+  say(text, secs) { this.sayE.textContent = text; this.show('say', secs + Math.max(0, this.t.card)); }
+  hint(keys, touch, secs) { if (!secs) { this.hush('hint'); return; } this.hintE.textContent = this.touch ? touch : keys; this.show('hint', secs + Math.max(0, this.t.card)); }
   mark(d) { this.markD = d; }
   // three instruments, named in the order they hang, with the one you are nearest to in red
   offer(gates) {
