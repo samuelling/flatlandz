@@ -47,6 +47,7 @@ export class Overlay {
       if (e > 0.01 && tau < 0.16) this.eye(G, painter, e * (1 - smooth(0.05, 0.16, tau)));
     } else this.filled = 0;
     if (G.quiet) return;
+    if (G.law && G.law.phi > 0 && tau < 0.02) { this.dial(G, ui, dtr); return; }                  // nothing is where it says it is
     if (u > 0.6 && tau < 0.3) this.hidden(G, painter, u, tau, e);
     odd(G, 'over', this, painter, u, tau, dtr);
     if (G.point > 0.001) { if (!(G.law && G.law.kind === 'nought')) this.point(G, painter); else this.dial(G, ui, dtr); return; }

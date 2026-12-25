@@ -2,7 +2,7 @@
 // a pull up and out of it, and the same world again, which you cannot see the old way.
 import { clamp, lerp, smooth, TAU } from './core.js';
 import { chase, hover, post, dart } from './minds.js';
-import { Ranks, Families, Strangers, Thread, Nought, SOLILOQUY, One, Undone } from './laws.js';
+import { Ranks, Families, Strangers, Thread, Nought, SOLILOQUY, One, Undone, Cage } from './laws.js';
 
 const PI = Math.PI;
 
@@ -133,6 +133,20 @@ export const OTHER = [
     for (const [r, a] of [[16, 0], [18, 2.1], [18, -2.1], [16, 1], [17, -1]]) { born(r, a); d.folk(3, 6, { a: a + PI }); yield d.bars(1); }
     yield d.any(() => !L.alive, d.bars(3));
     d.dismiss();
+  } },
+
+  { no: 'XIV', name: 'Inside Out', dim: 2, land: 'lawn', opts: { no: 6 }, pick: true, law: (G) => new Cage(G), *run(d) {
+    const G = d.G, L = G.law, gun = (n = 4) => ({ guns: 2, fire: { kind: 'aim', beats: n, sp: 11.5 } }), all = (n, m, o = {}) => { for (let i = 0; i < 3; i++) d.folk(n, m, { r: 20 + i, a: (i / 3) * TAU + (o.a || 0), arc: 1.6, ...(i ? {} : o) }); };
+    G.reach = [2, 2]; d.say('State Prison. A. Square is in here too. \u201cSeven years have elapsed and I am still a prisoner.\u201d', 6);
+    d.folk(3, 9, { r: 20, a: 0.4 }); yield d.bars(1); d.folk(3, 9, { r: 20, a: 2.6 }); yield d.bars(1); d.folk(4, 6, { r: 20, a: -1.6, ...gun() }); yield d.bars(1); d.folk(3, 9, { r: 20, a: 1.2 }); yield d.bars(1); d.folk(5, 5, { r: 20, a: -2.8, guns: 1, fire: { kind: 'fan', n: 3, beats: 4, sp: 11.5 } }); d.folk(3, 7, { r: 21, a: 0 }); yield d.bars(1);
+    // out
+    G.reach = [2, 3]; G.foldTo(3, 1.6); d.say('It has no roof.', 4); d.folk(3, 9, { a: 0.8 }); yield () => G.vd > 2.6; L.see(G); yield d.bars(1); d.folk(4, 7, { a: -0.8, ...gun() }); yield d.bars(1); d.folk(3, 10, { a: 0 }); d.say('He has never once looked up. There was no up.', 4.5); yield d.bars(1);
+    // and back
+    L.open(); G.foldTo(2, 1.4); yield () => G.vd < 2.25; L.build(G); d.say('They build it round you again.', 4); all(3, 6); yield d.bars(1); d.hint('Space turns the wall inside out.', 'Tap to turn the wall inside out.', 12); all(3, 5, { a: 1, ...gun() });
+    let n = 0; const flip = () => { n = L.flips; return () => L.flips > n; }; yield d.any(flip(), d.bars(4)); d.unhint(); if (L.flips) d.say('Now they are inside, and you are not.', 4); G.reach = [1, 3];
+    for (let i = 0; i < 4; i++) { yield 0.5; if (!L.on) L.build(G); all(3 + (i % 3), 6 + i, { a: i, ...(i % 2 ? gun() : {}) }); const f = flip(); yield d.any(f, d.bars(1)); if (L.flips === n) all(3, 6 + i, { a: i + 2 }); yield d.any(f, d.bars(1)); if (L.flips === n) all(4, 5, { a: i + 1, ...gun() }); yield d.any(f, d.bars(1)); }
+    // everyone there is
+    yield 0.6; if (!L.on) L.build(G); d.say('Here comes everyone else.', 3.5); for (let i = 0; i < 3; i++) { all(3, 8, { a: i }); all(4 + i, 4, { a: i + 1 }); yield d.any(flip(), d.bars(1)); if (L.flips > n) break; } const f = flip(); if (L.on) yield d.any(f, d.bars(3)); if (L.best > 20) d.say(L.best + ' of them, in there. Lock it.', 4); yield d.any(d.clear(5), d.bars(2));
   } },
 
   { no: 'XV', name: 'It Did Not Happen', dim: 2, land: 'lawn', opts: { no: 4 }, law: (G) => new Undone(G), *run(d) {

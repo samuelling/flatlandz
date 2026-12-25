@@ -3,7 +3,7 @@
 import { clamp, lerp, smooth, TAU, qAxis, qMul, qMat } from '../core.js';
 import { slice } from '../slice.js';
 import { models } from './assets.js';
-import { posed, place, along, CELL, HALF } from '../laws.js';
+import { posed, place, along, CELL, HALF, WALL } from '../laws.js';
 import { css, mixc, INK } from './overlay.js';
 import { pageView } from './painter.js';
 import { gon } from '../core.js';
@@ -183,7 +183,7 @@ LAWS.one = {
     if (L.known && k > 0.02 && u > 0.5) for (const above of [0, 1]) { g.setLineDash(above ? [] : [4.5, 3.5]); g.strokeStyle = css(above ? mixc(INK, [141, 137, 126], 0.2) : mixc(INK, [141, 137, 126], 0.5), 0.75 * k); g.lineWidth = above ? 1.3 : 1; g.beginPath(); for (let i = 1; i < L.pts.length; i++) { const A = L.pts[i - 1], B = L.pts[i]; if ((A[2] + B[2] > 2 * G.level ? 1 : 0) !== above || Math.abs(A[2] - G.level) > 40) continue; const a = at(A), b = at(B); if (a && b) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } } g.stroke(); g.setLineDash([]); }
     // how many sides he has left
     let f = null, bs = 1e9; for (const q of L.list) if (q.f.present) { const d = q.f.d + (q.f === L.tag ? -6 : 0); if (d < bs) { bs = d; f = q.f; } } if (!f || G.point > 0.3) return; L.tag = f; const s = page ? at(f.p) : P.project(f.p[0], f.p[1], f.p[2] + 0.5, false); if (!s) return;
-    const n = Math.ceil(L.sides), x = clamp(s[0] + f.R * s1 * (page ? 1 : 0.5) + 14, 8, O.W - 110), y = s[1] + 5; O.text(n + (n === 1 ? ' side' : ' sides'), x, y, O.phone ? 17 : 19, css(O.fg), { italic: true });
+    const n = Math.ceil(L.sides), off = f.R * s1 * (page ? 1 : 0.5) + 14, left = s[0] + off > O.W - (O.port ? 150 : 170); if (s[0] < -20 || s[0] > O.W + 20 || s[1] < 60) return; O.text(n + (n === 1 ? ' side' : ' sides'), s[0] + (left ? -off : off), s[1] + 5, O.phone ? 17 : 19, css(O.fg), { italic: true, align: left ? 'right' : 'left' });
   },
 };
 
@@ -216,3 +216,24 @@ LAWS.undone = {
   },
 };
 const SAMPLE_ = 0.1;
+
+// ---------------------------------------------------------------- Inside Out
+LAWS.cage = {
+  bodies(L, G, P) {
+    const a = G.a[2], q = L.pal, h = G.P.p[2], t = [0, 0, Math.sin(-q.a / 2), Math.cos(-q.a / 2)]; P.body.prism.add(q.p[0], q.p[1], h, 1.15, 1.15, 0.6, t, 0, 0, 0, 0.35, false, [4, 1, 0, 0]);
+    if (a < 0.004 || (!L.on && L.fade <= 0 && L.known)) return; const S = P.body.twig, n = 30, top = G.level + 2.4, k = L.on ? 1 : L.known ? L.fade : 1; let A = null;
+    for (let i = 0; i <= n * 2; i++) { const g = (i / n / 2) * TAU, x = L.c[0] + Math.cos(g) * L.r, y = L.c[1] + Math.sin(g) * L.r, z = Math.max(0, G.land.ground(x, y, G.P.p[3])); if (i < n * 2 && i % 2 === 0) rod(S, [x, y, z - 0.5], [x, y, top * k], 0.17, 0.17, 54, { style: 1 }); const B = [x, y, top * k]; if (A) { rod(S, A, B, 0.2, 0.2, 54, { style: 1 }); rod(S, [A[0], A[1], A[2] - 2.2], [B[0], B[1], B[2] - 2.2], 0.12, 0.12, 54, { style: 1 }); } A = B; }
+  },
+  ink(L, G, P, put, H) {
+    const b = P.bag, q = L.pal, c = Math.cos(q.a), s = Math.sin(q.a); let f = b.n; void H;
+    const sq = gon(4).map(([x, y]) => [q.p[0] + 1.15 * (x * c + y * s), q.p[1] + 1.15 * (-x * s + y * c)]); for (let i = 3; i >= 0; i--) b.push(sq[(i + 1) % 4][0], sq[(i + 1) % 4][1], sq[i][0], sq[i][1]); put(2, b, f, b.n, 3.4, 1);
+    if (!L.on || G.a[2] > 0.5) return; f = b.n; const n = 96; for (const r of [L.r, L.r + 0.42]) for (let i = 0; i < n; i++) { const g = (i / n) * TAU, e = ((i + 1) / n) * TAU; b.push(L.c[0] + Math.cos(g) * r, L.c[1] + Math.sin(g) * r, L.c[0] + Math.cos(e) * r, L.c[1] + Math.sin(e) * r); } put(1, b, f, b.n, 1.5, 0);
+    f = b.n; for (let i = 0; i < 30; i++) { const g = (i / 30) * TAU, x = Math.cos(g), y = Math.sin(g); b.push(L.c[0] + x * (L.r - 0.12), L.c[1] + y * (L.r - 0.12), L.c[0] + x * (L.r + 0.54), L.c[1] + y * (L.r + 0.54)); } put(1, b, f, b.n, 3.4, 0);
+  },
+  over(L, G, O, P, u, tau) {
+    if (tau > 0.03 || u < 0.9) return; const g = O.g, s = P.project(L.c[0], L.c[1], G.P.p[2], true); if (!s) return;
+    // how many of them there would be, if it were the other way out
+    if (L.known && L.on && L.shut >= 1) { const n = L.out(G), s1 = pageView(O.W, O.H).s; if (n > 0) { O.text(String(n), s[0], s[1] - (WALL + 1.6) * s1, Math.min(58, 20 + n * 0.8), css(n > 12 ? [168, 38, 29] : [141, 137, 126]), { align: 'center' }); O.text('outside', s[0], s[1] - (WALL + 1.6) * s1 + 17, 15, css([141, 137, 126]), { align: 'center', italic: true }); } }
+    void g;
+  },
+};

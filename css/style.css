@@ -28,7 +28,7 @@ body.play #hud { opacity: 1; }
 #ov { transition: opacity .5s; }
 body.over #hud, body.over #ov { opacity: 0; }
 .slip { background: rgba(255, 255, 248, calc(.80 + var(--shade) * .13)); box-shadow: 0 1px 10px rgba(30, 20, 30, calc(var(--shade) * .28)); }
-#where { position: absolute; left: calc(18px + var(--sl)); top: calc(14px + var(--st)); padding: 5px 12px 6px; font-size: 19px; }
+#where { position: absolute; left: calc(18px + var(--sl)); top: calc(14px + var(--st)); padding: 5px 12px 6px; font-size: 19px; white-space: nowrap; }
 #where b { font-weight: 400; color: var(--red); margin-right: .35em; }
 #where span { font-style: italic; }
 #tally { position: absolute; right: calc(18px + var(--sr)); top: calc(14px + var(--st)); padding: 7px 12px 10px 16px; text-align: right; }

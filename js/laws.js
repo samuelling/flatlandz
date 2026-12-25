@@ -506,3 +506,42 @@ export class Undone {
     for (const w of this.wounds) if (!w.done && T <= w.t) { w.done = true; if (Math.hypot(w.p[0] - p[0], w.p[1] - p[1]) < 3.6 && P.alive) { P.hp = Math.min(P.hpMax, P.hp + 1); G.ev('unhurt', { p: p.slice() }); G.ev('mend', { p: p.slice(), patch: true }); } }
   }
 }
+
+// ================================================================ Inside Out
+// To catch a lion: go into a cage, lock it, and turn the page inside out. (Petard, 1938.) The page is a globe with one point
+// taken off, the wall is its equator, and in and out are only which half you happen to be looking at.
+export const WALL = 8.5;
+export class Cage {
+  constructor(G) { const p = G.P.p; this.kind = 'cage'; this.c = [p[0], p[1]]; this.r = WALL; this.on = true; this.shut = 1; this.phi = 0; this.tt = 0; this.known = 0; this.flips = 0; this.last = 0; this.best = 0; this.doom = []; this.fade = 0; this.pal = { p: [p[0] - 2.4, p[1] - 1.6], v: [0, 0], a: 0, cd: 1.2, bob: 0 }; }
+  see(G) { this.known = 1; G.ev('insight', { p: G.P.p.slice() }); }
+  open() { this.on = false; }
+  build(G) { this.c = [clamp(G.P.p[0], -26, 26), clamp(G.P.p[1], -26, 26)]; this.on = true; this.shut = 0; this.fade = 1; for (const f of G.foes) f.inn = undefined; G.ev('cage', { p: [this.c[0], this.c[1], G.level] }); }
+  solid(G, out) {
+    if (!this.on || G.a[2] > 0.5 || this.phi > 0 || G.P.dash > 0 && this.shut < 1) return; const x = G.P.p[0] - this.c[0], y = G.P.p[1] - this.c[1], d = Math.hypot(x, y) || 1, m = this.r - 0.85; if (d > m) out(-x / d, -y / d, Math.min(d - m, 1.2));
+  }
+  pen(G, f, dt) {
+    if (!this.on || G.a[2] > 0.6 || this.phi > 0) return; const x = f.g[0] - this.c[0], y = f.g[1] - this.c[1], d = Math.hypot(x, y) || 1; if (f.inn === undefined && this.shut >= 1) f.inn = d < WALL; if (f.inn === undefined) return;
+    const m = f.inn ? WALL - f.R - 0.1 : WALL + f.R + 0.15; if (f.inn ? d > m : d < m) { f.g[0] = this.c[0] + (x / d) * m; f.g[1] = this.c[1] + (y / d) * m; if (!f.inn) { const t = f.sgn * 3.5 * dt; f.g[0] += (-y / d) * t; f.g[1] += (x / d) * t; } }
+  }
+  out(G) { let n = 0; for (const f of G.foes) if (f.type === 'poly' && !f.dead && f.t > 0 && Math.hypot(f.g[0] - this.c[0], f.g[1] - this.c[1]) > WALL) n++; return n; }
+  tap(G) {
+    if (this.phi > 0) return true; if (!this.known || !this.on || this.shut < 1 || G.a[2] > 0.15) return false; this.tt = 1e-4; G.P.inv = 1.8; G.P.dashCd = 0.2; G.mute = true; G.ev('flip', { p: G.P.p.slice() }); return true;
+  }
+  before(G) { G.pace = this.phi > 0 ? 0 : 1; if (this.phi > 0 && Math.abs(G.tide - 2) < 0.01) { G.pull = 0; G.vdv = 0; G.setVd(2); } }
+  after(G, dt, dtr) {
+    if (this.on && this.shut < 1) { this.shut = Math.min(1, this.shut + dt / 0.55); this.r = lerp(27, WALL, 1 - (1 - this.shut) ** 3); if (this.shut >= 1) { this.r = WALL; G.ev('clang', { p: [this.c[0], this.c[1], G.level] }); } } if (!this.on) this.fade = Math.max(0, this.fade - dtr * 2);
+    if (this.tt > 0) {
+      const t = (this.tt += dtr), ease = (x) => x * x * x * (x * (6 * x - 15) + 10); G.P.inv = Math.max(G.P.inv, 0.5);
+      if (t < 0.62) this.phi = Math.PI * Math.max(0.001, ease(t / 0.62)); else if (t < 0.9) { this.phi = Math.PI; if (!this.shutting) { this.shutting = true; this.gather(G); } } else if (t < 1.55) { this.phi = Math.PI * (1 + ease((t - 0.9) / 0.65)); this.on = false; } else { this.tt = 0; this.phi = 0; this.shutting = false; this.on = false; this.fade = 0; G.mute = false; this.flips++; }
+      const k = this.doom.length ? Math.ceil((this.n0 * dtr) / 0.2) : 0; for (let i = 0; i < k && this.doom.length; i++) { const f = this.doom.shift(); if (!f.dead) { if (f.hp > 45) G.wound(f, 45, f.p); else { f.hp = 0; G.kill(f, f.p); } } }
+    }
+    // A. Square keeps close
+    const q = this.pal, p = G.P.p, x = p[0] - G.R[0] * 2.3 - G.F[0] * 1.7 - q.p[0], y = p[1] - G.R[1] * 2.3 - G.F[1] * 1.7 - q.p[1]; if (this.phi === 0) { const k = 1 - Math.exp(-5 * dt); q.v[0] += (x * 4 - q.v[0]) * k; q.v[1] += (y * 4 - q.v[1]) * k; q.p[0] += q.v[0] * dt; q.p[1] += q.v[1] * dt; }
+    if (this.on && this.shut >= 1 && G.a[2] < 0.5) { const X = q.p[0] - this.c[0], Y = q.p[1] - this.c[1], d = Math.hypot(X, Y); if (d > WALL - 1.1) { q.p[0] = this.c[0] + (X / d) * (WALL - 1.1); q.p[1] = this.c[1] + (Y / d) * (WALL - 1.1); } }
+    q.a += dt * (0.5 + 0.12 * Math.hypot(q.v[0], q.v[1])); q.cd -= dt; const f = G.lock; if (q.cd <= 0 && f && !f.dead && f.present && !G.mute) { q.cd = 0.6; const X = f.p[0] - q.p[0], Y = f.p[1] - q.p[1], Z = (f.p[2] - p[2]) * G.a[2], l = Math.hypot(X, Y, Z) || 1; for (const o of [-0.3, 0.3]) G.shots.push({ x: q.p[0] + (Y / l) * o, y: q.p[1] - (X / l) * o, h: p[2], vx: (X / l) * 80, vy: (Y / l) * 80, vh: (Z / l) * 80, life: 0.7, dmg: 0.6, pierce: 0, hit: null, home: 0, t0: G.t, x0: q.p[0], y0: q.p[1], h0: p[2] }); }
+  }
+  gather(G) {
+    G.bolts.length = 0; G.shots.length = 0; const L = []; for (const f of G.foes) if (f.type === 'poly' && !f.dead && f.t > 0 && Math.hypot(f.g[0] - this.c[0], f.g[1] - this.c[1]) > WALL * 0.98) L.push(f); this.doom = L; this.n0 = L.length; this.last = L.length; this.best = Math.max(this.best, L.length); const pts = 2 * L.length * L.length; G.score += pts; G.ev('crunch', { p: [this.c[0], this.c[1], G.level], n: L.length, pts });
+  }
+  end(G) { G.mute = false; this.phi = 0; }
+}

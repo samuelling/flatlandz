@@ -619,7 +619,7 @@ export class Painter {
     const flat = tau < 0.012, open1 = smooth(1.35, 1.8, vd), stay = (G.law && G.law.relic !== undefined ? G.law.relic : 0.60 * smooth(0.05, 0.5, G.seen[3])) * open1; this.landed = tau <= 0.0008 ? this.landed + dtr : flat ? this.landed : 0;
     const come = smooth(0, 1.1, this.landed) * (1 - smooth(0.001, 0.011, tau)); this.neg = smooth(0, 0.7, this.landed) * smooth(0, 0.75, G.after) * (1 - smooth(0.001, 0.011, tau)) * open1;
     U.uRelic.value = this.marked ? stay * come : 0; U.uAfter.value = this.neg;
-    const relic = (this.relic = flat && !G.quiet && !(G.law && G.law.hides && G.law.hides(G)) && (U.uRelic.value > 0.01 || this.neg > 0.01));
+    const relic = (this.relic = flat && !G.quiet && !(G.law && (G.law.phi > 0 || (G.law.hides && G.law.hides(G)))) && (U.uRelic.value > 0.01 || this.neg > 0.01));
     this.sync(G); this.gather(G, dtr);
     const painted = tau > 0.0008 || relic, pt = relic ? 1 : tau;
 
@@ -686,6 +686,7 @@ export class Painter {
     // from the inside, the plan shrinks to an inset below the eye's own line
     const si = lerp(1, port ? 0.44 : 0.40, e), vw = this.bw * si, vh = this.bh * si, vx = (this.bw - vw) / 2, vy = lerp((this.bh - vh) / 2, this.bh * (port ? 0.115 : 0.02), e);
     this.inset = { x: vx / k, y: this.H - (vy + vh) / k, w: vw / k, h: vh / k, s: si };
+    if (G.law && G.law.phi > 0 && !over) { this.globe(G, G.law); return; }
     r.setViewport(vx, vy, vw, vh); r.setScissor(vx, vy, vw, vh); r.setScissorTest(si < 0.999);
     if (G.law && G.law.hides && G.law.hides(G)) { r.setScissorTest(false); r.setViewport(0, 0, this.bw, this.bh); return; }
     U.uFan.value = 0; U.uClipHi.value = P[2]; U.uFloor.value = P[2]; U.uCam.value.copy(this.pcam.position); U.uDpr.value = k * si; U.uRes.value.set(vw, vh); U.uFrame.value = 1; U.uFade.value = fade; U.uSegA.value = fade; U.uSolid.value = (1 - u) ** 2;
@@ -704,6 +705,18 @@ export class Painter {
     for (const l of this.layers) { r.clearDepth(); r.render(l.scene, this.pcam); }
     r.render(this.top, this.pcam);
     r.setScissorTest(false); r.setViewport(0, 0, this.bw, this.bh); U.uClipHi.value = 1e4;
+  }
+
+  // The page turned inside out: it is drawn square, wrapped round a globe, turned over, and laid flat again.
+  globe(G, L) {
+    const U = this.U, r = this.r, P = G.P.p, n = this.phone ? 1536 : 2048, box = 118, pv = pageView(this.W, this.H), sr = n / box;
+    if (!this.grt) { this.grt = new THREE.WebGLRenderTarget(n, n, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); const v = (x) => ({ value: x }), v2 = () => ({ value: new THREE.Vector2() }); this.mG = new THREE.ShaderMaterial({ vertexShader: S.QUAD_V, fragmentShader: S.GLOBE_F, depthTest: false, depthWrite: false, uniforms: { tIn: v(this.grt.texture), uPaper: U.uPaper, uQ: v2(), uC: v2(), uR2: v2(), uF2: v2(), uSpan: v2(), uRc: v(8.5), uPhi: v(0), uD: v(1), uSig: v(1), uBox: v(box), uPx1: v(1) } }); this.gcam = new THREE.PerspectiveCamera(5, 1, 1, 9e3); }
+    const c = this.gcam, D = box / 2 / Math.tan((2.5 * Math.PI) / 180); c.near = D - 60; c.far = D + 60; g2t(L.c[0], L.c[1], P[2] + D, c.position); const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0)); c.quaternion.setFromRotationMatrix(m); c.updateProjectionMatrix(); c.updateMatrixWorld();
+    U.uFan.value = 0; U.uClipHi.value = P[2]; U.uFloor.value = P[2]; U.uCam.value.copy(c.position); U.uDpr.value = (sr / pv.s) * 1.7; U.uRes.value.set(n, n); U.uFrame.value = 1; U.uFade.value = 1; U.uSegA.value = 1; U.uSolid.value = 0; U.uSlit.value = 1e6;
+    r.setRenderTarget(this.grt); r.setClearColor(0xfffff8, 1); r.clear(); r.render(this.page, c); for (const l of this.layers) { r.clearDepth(); r.render(l.scene, c); } r.render(this.top, c);
+    const q = this.centre(), u = this.mG.uniforms, k = Math.sin(L.phi) ** 2; u.uQ.value.set(q[0] - (this.rgt[0] * this.shift[0] * this.W) / 2 / pv.s - (this.fwd[0] * this.shift[1] * this.H) / 2 / pv.s, q[1] - (this.rgt[1] * this.shift[0] * this.W) / 2 / pv.s - (this.fwd[1] * this.shift[1] * this.H) / 2 / pv.s);
+    u.uC.value.set(L.c[0], L.c[1]); u.uR2.value.set(this.rgt[0], this.rgt[1]); u.uF2.value.set(this.fwd[0], this.fwd[1]); u.uSpan.value.set(this.W / pv.s, this.H / pv.s); u.uPhi.value = L.phi; u.uD.value = 1 + 9 * k; u.uSig.value = 1 + (this.W < this.H ? 2.5 : 3.2) * k;
+    r.setRenderTarget(null); r.setViewport(0, 0, this.bw, this.bh); r.setScissorTest(false); U.uClipHi.value = 1e4; U.uDpr.value = this.dpr; this.pass(this.mG, null);
   }
 
   // If the machine cannot hold the frame rate, paint smaller; if that is not enough, paint simpler.

@@ -678,6 +678,25 @@ void main() {
 }`;
 
 // ================================================================ brushwork
+// The page seen as what it is, a globe with a point missing. uD is how far off the eye stands: at 1 it sits on the far pole and
+// sees a flat map, further away it sees the globe itself, and uPhi is how far that has been turned over.
+export const GLOBE_F = /* glsl */ `
+precision highp float; varying vec2 vUv; uniform sampler2D tIn; uniform vec3 uPaper;
+uniform vec2 uQ, uC, uR2, uF2, uSpan; uniform float uRc, uPhi, uD, uSig, uBox, uPx1;
+vec4 at(vec3 S) {
+  float c = cos(uPhi), s = sin(uPhi); vec3 T = vec3(S.x, S.y * c + S.z * s, -S.y * s + S.z * c); vec2 z = T.xy / max(1.0 - T.z, 1e-4) * uRc, w = uR2 * z.x + uF2 * z.y, t = w / uBox + 0.5;
+  float in_ = step(abs(t.x - 0.5), 0.499) * step(abs(t.y - 0.5), 0.499); vec3 k = texture2D(tIn, t).rgb; return vec4(mix(uPaper, k, in_), smoothstep(-0.05, 0.05, S.z));
+}
+void main() {
+  vec2 p = uQ + uR2 * (vUv.x - 0.5) * uSpan.x + uF2 * (vUv.y - 0.5) * uSpan.y, r = (p - uC) / uRc, X = vec2(dot(r, uR2), dot(r, uF2)) * 2.0 / uSig;
+  float d = uD, e = 1.0 + d, A = dot(X, X) + e * e, B = d * e, C = d * d - 1.0, q = B * B - A * C; vec3 c = uPaper; float far = smoothstep(1.02, 1.6, d);
+  if (q > 0.0) {
+    float s = sqrt(q), t1 = (B + s) / A, t0 = (B - s) / A; vec4 a = at(vec3(X * t1, d - t1 * e)), b = at(vec3(X * t0, d - t0 * e));
+    c = mix(a.rgb, uPaper, 0.55 * far); if (far > 0.0) { vec3 n = mix(vec3(1.0), b.rgb / uPaper, far); c = min(c, c * n); c = mix(c, c * vec3(0.965, 0.955, 0.93), far * (0.4 + 0.6 * smoothstep(0.35, 0.0, q / (B * B)))); }
+  }
+  float f = fwidth(q) + 1e-6, rim = 1.0 - smoothstep(0.8, 1.8, abs(q) / f); c = mix(c, vec3(0.086, 0.078, 0.059), rim * far);
+  gl_FragColor = vec4(c, 1.0);
+}`;
 export const QUAD_V = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 export const TENSOR_F = /* glsl */ `
 precision highp float; uniform sampler2D tIn; uniform vec2 uPx; varying vec2 vUv;
