@@ -261,8 +261,9 @@ export class Overlay {
         const q = this.sg, h0 = this.head;
         for (const x of h0 + n > this.cols ? [h0, h0 - this.cols] : [h0]) {
           q.clearRect(x, 0, n, H);
-          // the ground slides by as you move: every eighth unit is one of its lines
-          q.fillStyle = 'rgba(150,146,134,0.42)'; for (let y = Math.ceil((here - ext) / 8) * 8; y < here + ext; y += 8) q.fillRect(x, yOf(y - here), n, (y % 64 === 0 ? 1.6 : 0.8) * d);
+          // the ground slides by as you move, in tens, as it does on the line itself
+          q.fillStyle = 'rgba(150,146,134,0.42)'; for (let y = Math.ceil((here - ext) / 10) * 10; y < here + ext; y += 10) q.fillRect(x, yOf(y - here), n, (y % 50 === 0 ? 1.6 : 0.8) * d);
+          if (G.law && G.law.spans) { q.fillStyle = 'rgba(22,20,15,0.86)'; for (const [a, b] of G.law.spans(G)) { const y0 = Math.max(0, yOf(b)), y1 = Math.min(H, yOf(a)); if (y1 > y0) q.fillRect(x, y0, n, y1 - y0); } }
           const own = G.law && G.law.strip ? G.law.strip(G) : null;
           if (own) for (const [a, b, k] of own) { q.fillStyle = `rgba(22,20,15,${k})`; q.fillRect(x, yOf(b), n, Math.max(d, yOf(a) - yOf(b))); }
           else for (const [part, f, t] of painter.runs) {
