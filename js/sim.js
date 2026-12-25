@@ -657,6 +657,8 @@ export class Sim {
         if (a[2] > 0.5) { const z = (1 - (2 * (i + 0.5)) / m) * 0.55 + d[2] * 0.5, g = i * 2.39996 + f.t, c = Math.sqrt(Math.max(0, 1 - z * z)); put(c * Math.cos(g), c * Math.sin(g), z, 0.85); }
         else { const g = (i / m) * TAU + f.t; put(Math.cos(g), Math.sin(g), 0, 0.85); }
       }
+    } else if (s.kind === 'in') {                                              // what he has thrown comes back to him
+      if (a[1] < 0.3) put(d[0], d[1], 0); else for (let i = 0; i < n; i++) { const g = (i / n) * TAU + f.seed * 6, c = Math.cos(g), z = Math.sin(g), b = this.bolt(o[0] + c * s.r0, o[1] + z * s.r0, o[2], P[3], -c * sp, -z * sp, 0, 0.42, f); b.life = (s.r0 - f.R * 0.5) / sp; b.back = true; }
     } else for (let i = 0; i < Math.min(n, 3); i++) put(d[0], d[1], d[2], 1 - i * 0.13);
     this.ev('volley', { p: f.p.slice(), n });
   }

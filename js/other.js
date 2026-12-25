@@ -2,7 +2,7 @@
 // a pull up and out of it, and the same world again, which you cannot see the old way.
 import { clamp, lerp, smooth, TAU } from './core.js';
 import { chase, hover, post, dart } from './minds.js';
-import { Ranks, Families, Strangers, Thread, Nought, SOLILOQUY } from './laws.js';
+import { Ranks, Families, Strangers, Thread, Nought, SOLILOQUY, One } from './laws.js';
 
 const PI = Math.PI;
 
@@ -133,5 +133,28 @@ export const OTHER = [
     for (const [r, a] of [[16, 0], [18, 2.1], [18, -2.1], [16, 1], [17, -1]]) { born(r, a); d.folk(3, 6, { a: a + PI }); yield d.bars(1); }
     yield d.any(() => !L.alive, d.bars(3));
     d.dismiss();
+  } },
+
+  { no: 'XVII', name: 'The One', dim: 2, land: 'lawn', opts: { no: 9 }, boss: true, span: [0, 5], law: (G) => new One(G), *run(d) {
+    const G = d.G, L = G.law, down = (n) => () => L.sides <= n + 0.01, hit = (n, least, most) => { const a = d.bars(least), b = d.bars(most); return (dt) => { const early = a(dt), late = b(dt); return (early && L.sides <= n + 0.01) || late; }; };
+    G.reach = [2, 2]; d.hearts = null;
+    d.say('The Chief Circle. He has three hundred and sixty sides, and will tell you so.', 4.5); yield d.bars(1); L.want = 3; yield d.bars(1);
+    d.say('Hurt one and they all feel it.', 4); L.want = 5; yield d.bars(2);
+    d.say('There is always an odd number of him.', 4); L.want = 7; yield hit(240, 1, 4);
+    // out
+    G.reach = [2, 3]; L.floor = 130; G.foldTo(3, 2.2); yield () => G.vd > 2.7;
+    L.see(G); d.say('There is only one of him.', 4); yield d.bars(2); d.say('Up through the page, and back, and up. On the way back his fire comes home to him.', 5); L.want = 9; yield hit(130, 1, 4);
+    // and further out than anyone has been
+    G.reach = [2, 5]; L.floor = 24; G.foldTo(5, 3); d.say('Shall we linger on the threshold of the Fifth?', 3.4); yield () => G.vd > 4.6;
+    G.ev('insight', { p: G.P.p.slice() }); d.say('The fifth way is perhaps. Here is one of you for everything you might have done.', 5.5); yield hit(24, 3, 8);
+    // and down, and down
+    L.sides = Math.min(L.sides, 24); L.fires = false; L.floor = 3; L.rate = 0.3; L.drop(); G.ev('fall'); G.bolts.length = 0; G.foldTo(2, 2.6); d.say('He is losing his sides.', 4); yield d.bars(1); G.reach = [2, 3];
+    L.guards(G, 7); yield d.bars(1); d.say('His own guards no longer know him.', 4); L.guards(G, 8, 0.4); yield d.bars(1);
+    for (let i = 0; i < 5 && !down(3)(); i++) { L.guards(G, 8, i); yield d.any(down(3), d.bars(1)); }
+    L.sides = 3; d.say('Three. He is one of them.', 3); L.guards(G, 6, 1); yield d.bars(1); L.floor = 2; yield d.any(down(2), d.bars(1));
+    L.sides = 2; G.ev('side', { n: 2, p: G.P.p.slice(), corner: true }); G.reach = [1, 1]; G.foldTo(1, 1.3); d.say('Two. He is a line.', 3); L.floor = 1; yield d.bars(1); yield d.any(down(1), d.bars(1));
+    // the last of him
+    L.sides = 1; d.lawless(); const N = (G.law = new Nought(G)); G.foes.forEach((f) => { f.gone = true; }); G.reach = [0, 0]; G.foldTo(0, 1.2); d.say('One. He is a point.', 3); yield () => G.vd < 0.03; let b = Math.ceil(G.bar + 0.2); const b0 = b; N.bar(b++, 'x...x...', ['Ah, the joy,', 'ah,']); N.bar(b++, 'x...x...', ['the joy', 'of Being!']);
+    yield () => G.bar >= b0 + 1; d.say('He is perfectly happy.', 4.5); yield () => G.bar >= b0 + 2.4;
   } },
 ];

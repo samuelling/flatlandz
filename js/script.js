@@ -439,16 +439,11 @@ export class Director {
   *finale() {
     const G = this.G;
     this.won = true;
-    this.say('A line, and then not even that.', 5);
-    G.ev('point');
-    for (let t = 0; t < 5;) { G.point = smooth(0, 3.6, t); t += 1 / 60; yield 1 / 60; }
-    this.say('A point has no dimension, and everything is in it.', 5);
-    yield 4.5;
-    for (let t = 1; t > 0; t -= 1 / 60) { G.point = t; yield 1 / 60; }
-    G.point = 0;
-    G.reach = [1, 4]; G.season = 0;
-    G.foldTo(4, 13);
-    yield 12;
+    if (G.vd > 0.04) { G.reach = [0, Math.max(1, G.dim)]; G.foldTo(0, 1.4 * G.vd); yield () => G.vd < 0.03; }
+    G.ev('point'); this.say('A point has no dimension, and everything is in it.', 5); yield 3;
+    G.reach = [0, 4]; G.season = 0;
+    G.foldTo(4, 11);
+    yield 10;
     this.ui.fin();
     yield 2;
   }

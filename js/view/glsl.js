@@ -430,6 +430,7 @@ vec3 facet(vec3 p, out vec3 n) {
 vec3 rank(float n, float rim) {
   if (n > 99.0) return vec3(0.86, 0.22, 0.13);                              // you
   if (n > 69.0) return vec3(0.46, 0.42, 0.48);                              // a trunk, or a tail
+  if (n > 49.5 && n < 58.0) return mix(vec3(0.07, 0.07, 0.12), vec3(0.70, 0.76, 0.92), rim);      // the same man, on his way back
   vec3 a = n < 3.5 ? vec3(0.20, 0.30, 0.42) : n < 4.5 ? vec3(0.62, 0.42, 0.16) : n < 5.5 ? vec3(0.62, 0.17, 0.14) : n < 7.5 ? vec3(0.46, 0.10, 0.30) : n < 13.0 ? vec3(0.34, 0.12, 0.46) : vec3(0.86, 0.74, 0.50);
   return mix(a, n < 13.0 ? vec3(0.97, 0.88, 0.68) : vec3(0.52, 0.30, 0.14), rim);
 }
@@ -776,12 +777,20 @@ export const FINAL_F = /* glsl */ `
 precision highp float;
 uniform sampler2D tIn, tTen, tBloom, tRays, uBrush; uniform vec2 uRes, uPx, uSunS;
 uniform vec3 uSunNow, uPaper; uniform float uNeg, uBloomK, uRayK, uFlashK, uHurt, uVig, uSat, uBulge, uPoint, uOil, uOilS;
-varying vec2 vUv;
+varying vec2 vUv; uniform float uPer, uPerT; uniform vec2 uPerC;
 #ifndef TAPS
 #define TAPS 4
 #endif
 void main() {
   vec2 q = vUv - 0.5, uv = 0.5 + q * (1.0 - uBulge * 0.22 * (1.0 - 2.4 * dot(q, q)));
+  // The fifth way out of here is "perhaps": every way it might have gone, each in a pane of its own, as Metzinger or Duchamp would have it
+  float lead = 0.0, pane = 0.0;
+  if (uPer > 0.001) {
+    float asp = uRes.x / uRes.y; vec2 d = (uv - uPerC) * vec2(asp, 1.0); float r = length(d), a = atan(d.y, d.x) / 6.2831853 + 0.5, k = a * 7.0 + 0.32 * sin(a * 12.566 + uPerT * 0.21) + uPerT * 0.055, id = mod(floor(k), 7.0), f = fract(k);
+    float z = r * 4.2 + 0.55 * sin(id * 2.7 + 1.0) + 0.5 * (f - 0.5) * sin(id * 5.1), ring = floor(z), g = fract(z), s = fract(sin(id * 12.9 + ring * 78.2) * 437.5) - 0.5, s2 = fract(sin(id * 39.3 + ring * 11.1) * 143.7) - 0.5, on = uPer * smoothstep(0.075, 0.14, r);
+    float ang = s * 0.95 * on, sc = 1.0 + s2 * 0.6 * on, c0 = cos(ang), s0 = sin(ang); vec2 p = vec2(c0 * d.x - s0 * d.y, s0 * d.x + c0 * d.y) * sc; uv = uPerC + p / vec2(asp, 1.0); uv = abs(uv); uv = 1.0 - abs(1.0 - uv);
+    float px = uPx.y * 1.0, e = min(min(f, 1.0 - f) * 0.9 * r, min(g, 1.0 - g) / 4.2); lead = on * (1.0 - smoothstep(px * 1.0, px * 3.0, e)); pane = (s2 + s) * on;
+  }
   vec4 t = texture2D(tIn, uv);
   vec3 c = t.rgb; float loose = smoothstep(0.02, 0.2, t.a);
   if (uOil > 0.0 && loose > 0.0) {
@@ -802,6 +811,7 @@ void main() {
   float l = dot(p, vec3(0.3, 0.59, 0.11)); p = mix(vec3(l), p, uSat);
   c = mix(c, p, notInk);
   c = mix(c, c * mix(vec3(1.0), vec3(0.72, 0.70, 0.80), smoothstep(0.16, 0.62, dot(q, q)) * uVig), notInk);
+  if (uPer > 0.001) { c = mix(c, c * (pane > 0.0 ? vec3(1.22, 1.02, 0.74) : vec3(0.74, 0.96, 1.26)), min(1.0, abs(pane) * 1.5)); c = mix(c, vec3(0.09, 0.07, 0.07), lead * 0.85); }
   if (uNeg > 0.001) { float y = dot(c, vec3(0.3, 0.59, 0.11)); vec3 neg = uPaper * (0.90 - 0.34 * (y - 0.45)) - (c - y) * 0.95; c = mix(mix(vec3(y), c, 0.85) * 0.85 + 0.15, clamp(neg, 0.0, 1.0), uNeg); }
   c += uFlashK * vec3(0.20, 0.17, 0.12);
   c = mix(c, vec3(0.62, 0.10, 0.08), uHurt * smoothstep(0.08, 0.5, dot(q, q)));

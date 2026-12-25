@@ -348,11 +348,11 @@ export class Painter {
   buildBodies() {
     const B = (this.body = {}), mk = (n, cap, o) => (B[n] = new Swarm(this, models[n], cap, o));
     mk('craft', 20, { irid: 0, trans: 0.35, gloss: 0.35 }); mk('gyro', 48, { irid: 0, gloss: 1.2 });
-    mk('glome', 90, { ghost: true, trans: 0.3 }); mk('nucleus', 130, { irid: 0, ghost: true, layer: 3 }); mk('shard', 28, { irid: 0.5, gloss: 1.2, ghost: true });
+    mk('glome', 90, { ghost: true, trans: 0.3 }); mk('nucleus', 220, { irid: 0, ghost: true, layer: 3 }); mk('shard', 28, { irid: 0.5, gloss: 1.2, ghost: true });
     mk('ring', 14, { ghost: true }); mk('keep', 10, { ghost: true, trans: 0.25 }); mk('shell', 10, { ghost: true }); mk('urchin', 12, { ghost: true }); mk('bead', 72, { ghost: true, trans: 0.2 });
     mk('sponge', 2, { irid: 0.35, ghost: true }); mk('mantle', 1, { irid: 0.5, gloss: 0.7, ghost: true });
     mk('bolt', 420, { irid: 0, shadow: false, page: false, orb: true });
-    mk('cube', 72, { irid: 0.18, gloss: 0.9, ghost: true }); mk('prism', 96, { poly: true, irid: 0, gloss: 0.7, trans: 0.05 }); mk('twig', 900, { poly: true, irid: 0, gloss: 0.4, trans: 0.12, shadow: false });
+    mk('cube', 72, { irid: 0.18, gloss: 0.9, ghost: true }); mk('prism', 220, { poly: true, irid: 0, gloss: 0.7, trans: 0.05 }); mk('twig', 900, { poly: true, irid: 0, gloss: 0.4, trans: 0.12, shadow: false });
     for (const [k, n] of [['ele_body', 3], ['ele_head', 3], ['ele_earL', 3], ['ele_earR', 3], ['ele_thigh', 12], ['ele_shin', 12]]) mk(k, n, { irid: 0, trans: k[4] === 'e' ? 0.3 : 0.06, gloss: 0.12 });
     const gold = new Uint8Array(models.bolt.col.length); for (let i = 0; i < gold.length; i += 4) { gold[i] = 255; gold[i + 1] = 214; gold[i + 2] = 120; gold[i + 3] = 255; }
     models.shot = { ...models.bolt, col: gold }; mk('shot', 200, { irid: 0, shadow: false, page: false, line: false });
@@ -376,6 +376,7 @@ export class Painter {
       }
       this.body.craft.flex.value = (0.10 + clamp(-P.v[2] * 0.006, -0.08, 0.1) + 0.012 * Math.sin(t * 7)) * a[2];
     }
+    for (const s of G.selves) if (s.k > 0.04) { const z = s.k * (1 + 0.22 * a[2]) * 0.92; add('craft', s.p[0], s.p[1], s.p[2], qMul(s.q, qAxis(1, 0, 0, 0.24 * a[2])), z, 0, 1, 1, 1 - s.k, 0, lerp(1, 0.6, a[2])); }
     for (const f of G.foes) {
       if (f.t < 0 || f.dead) continue;
       const k = f.R * f.s, ph = f.seed * 10, fl = Math.min(1, f.flash), gl = 0.55 + 0.9 * f.charge + 0.25 * Math.sin(t * 3 + ph), [x, y, h] = f.p;
@@ -386,7 +387,7 @@ export class Painter {
         case 'shell': add('shell', x, y, h, f.q, f.R * f.sWall, 3, 0, 1.4, f.ping * 0.5, ph, gl); N(k * 0.5); break;
         case 'heart': N(k); break;
         case 'cube': add('cube', x, y, h, f.q, k / 1.2, 1 + 0.4 * f.tint, f.kin === 0 ? 1 : f.kin < 0 ? 3 : 0, f.kin === 1 ? 2.3 : 1.4, Math.max(fl, f.ping * 0.5), ph, gl); break;
-        case 'poly': if (k > 0.02) { const E = [f.n, 1, f.irr, f.seed]; out.push(['poly', x, y, h, f.q, k, f.data === 'mine' ? 1 : 0, 1.4, E]); this.body.prism.add(x, y, h, k, k, 0.42 + 0.1 * k, f.q, Math.max(fl, f.ping * 0.5), ph, 1 + 0.4 * f.tint, gl, false, E); if (f.n < 24) N(k * 0.3); } break;
+        case 'poly': if (k > 0.02) { const E = [f.n, 1, f.irr, f.seed]; out.push(['poly', x, y, h, f.q, k, f.data === 'mine' ? 1 : 0, 1.4, E]); this.body.prism.add(x, y, h, k, k, 0.42 + 0.1 * k, f.q, Math.max(fl, f.ping * 0.5), ph, (f.style || 1) + 0.4 * f.tint, gl, false, E); if (f.n < 24) N(k * 0.3); } break;
         case 'knot': case 'limb': break;
         case 'gate': add('gyro', x, y, h, f.q, k / 0.66, 0, 1, 0.8, 0, ph, 0); break;
         case 'mantle': add('mantle', x, y, h, f.q, k, 1, 0, 1.2, f.ping * 0.12, ph, 0.7 + 0.3 * Math.sin(t * 2)); break;
@@ -534,7 +535,7 @@ export class Painter {
     this.mT = m(S.TENSOR_F, { tIn: v(this.rt.texture), uPx: this.px }); this.mB = m(S.BLUR_F, { tIn: v(null), uDir: v2() });
     const ku = { tIn: v(this.rt.texture), tTen: v(this.tn[0].texture), uPx: this.px, uSize: v(5) }; this.mK = m(S.KUWA_F, ku); this.mL = m(S.KUWA_LITE_F, ku);
     this.mH = m(S.BRIGHT_F, { tIn: v(this.rt.texture) }); this.mR = m(S.RAYS_F, { tIn: v(null), uSunS: v2() });
-    this.F = { tIn: v(this.kw.texture), tTen: v(this.tn[0].texture), tBloom: v(null), tRays: v(null), uBrush: this.U.uBrush, uBloomK: v(0.85), uRes: v2(), uPx: this.px, uSunS: this.mR.uniforms.uSunS, uSunNow: this.U.uSunNow, uPaper: this.U.uPaper, uRayK: v(0.4), uNeg: v(0), uFlashK: v(0), uHurt: v(0), uVig: v(0.8), uSat: v(1.1), uBulge: v(0), uPoint: v(0), uOil: v(1), uOilS: v(1) };
+    this.F = { tIn: v(this.kw.texture), tTen: v(this.tn[0].texture), tBloom: v(null), tRays: v(null), uBrush: this.U.uBrush, uBloomK: v(0.85), uRes: v2(), uPx: this.px, uSunS: this.mR.uniforms.uSunS, uSunNow: this.U.uSunNow, uPaper: this.U.uPaper, uRayK: v(0.4), uNeg: v(0), uFlashK: v(0), uHurt: v(0), uVig: v(0.8), uSat: v(1.1), uBulge: v(0), uPoint: v(0), uOil: v(1), uOilS: v(1), uPer: v(0), uPerT: v(0), uPerC: v2() };
     this.mF = m(S.FINAL_F, this.F); if (this.phone) this.mF.defines = { TAPS: 2 };
   }
 
@@ -667,6 +668,7 @@ export class Painter {
       bd.tIn.value = b0.texture; bd.uDir.value.set(qx * 1.4, 0); this.pass(this.mB, b1); bd.tIn.value = b1.texture; bd.uDir.value.set(0, qy * 1.4); this.pass(this.mB, b2); bd.tIn.value = b2.texture; bd.uDir.value.set(qx * 3.2, 0); this.pass(this.mB, b1); bd.tIn.value = b1.texture; bd.uDir.value.set(0, qy * 3.2); this.pass(this.mB, b2);
       const F = this.F, turn = clamp(Math.abs(G.vdv) / 0.5, 0, 1); F.tBloom.value = b2.texture; F.tRays.value = b3.texture; F.uRayK.value = beh ? 0 : lerp(A.rays, B.rays, ks) * (1 - 0.6 * e) * smooth(0.5, 1, pt) * (relic ? 0 : 1) * (1 - smooth(0.35, 0.95, Math.max(Math.abs(sp.x), Math.abs(sp.y)) - 0.4));
       F.uFlashK.value = fx.flash * 0.7; F.uHurt.value = fx.hurt * 0.6; F.uBulge.value = turn * 0.55 * smooth(0.02, 0.25, tau) * (1 - e * 0.5); F.uOil.value = this.quality ? smooth(0.1, 0.6, pt) : 0; F.uVig.value = smooth(0.3, 1, tau); F.uNeg.value = relic ? clamp(this.neg * 1.6, 0, 1) : 0; F.uBloomK.value = lerp(0.8, 0.4, e); F.uSat.value = 1.1 + 0.08 * gam;
+      F.uPer.value = G.a[4]; if (G.a[4] > 0) { const s = this.project(P[0], P[1], P[2]) || [this.W / 2, this.H * 0.6]; F.uPerC.value.set(s[0] / this.W, 1 - s[1] / this.H); F.uPerT.value = this.time; }
       U.uDpr.value = this.dpr;
       this.pass(this.mF, null);
     }

@@ -166,3 +166,23 @@ LAWS.nought = {
     if (L.best && L.best.t < 0.5) T(String(L.best.pts), H * 0.8 - L.best.t * 26, L.best.q > 2 ? 26 : 18, 1 - L.best.t * 2);
   },
 };
+
+// ---------------------------------------------------------------- The One
+LAWS.one = {
+  bodies(L, G, P) {
+    const a = G.a[2]; if (a < 0.004) return; const S = P.body.twig, q = L.pts, beat = (G.bar * 4) % 1, hot = L.list.length ? Math.min(1, L.list[0].f.flash) : 0;
+    for (let i = 1; i < q.length; i++) { const A = q[i - 1], B = q[i], z = A[2] - G.level; if (Math.abs(z) > 46) continue; const run = ((i / 9 - G.bar * 4) % 1 + 1) % 1, r = 0.72 + 0.34 * Math.exp(-9 * run); rod(S, A, B, r, r, B[2] > A[2] ? 60 : 54, { style: 1, flash: hot * 0.7, glow: 0 }); } void beat;
+  },
+  marks(L, G, P, mark, H) {
+    for (const q of L.list) { const f = q.f; if (!f.present || !f.fire) continue; if (f.fire.kind === 'in' && f.charge > 0) for (let i = 0; i < f.fire.n; i++) { const g = (i / f.fire.n) * TAU + f.seed * 6; mark(f.p[0] + Math.cos(g) * f.fire.r0, f.p[1] + Math.sin(g) * f.fire.r0, 0.45 * f.charge, 0, 1, 0, f.charge, 2); } }
+    if (G.a[2] > 0.004 && G.a[2] < 0.6) for (let i = 1; i < L.pts.length; i++) { const A = L.pts[i - 1], B = L.pts[i]; if ((A[2] - H) * (B[2] - H) > 0) continue; const k = (H - A[2]) / (B[2] - A[2] || 1); mark(lerp(A[0], B[0], k), lerp(A[1], B[1], k), 1, 0, 26, 0, 1, 3); }
+  },
+  over(L, G, O, P, u, tau) {
+    const g = O.g, page = tau < 0.03, k = 1 - smooth(0.1, 0.5, tau), s1 = pageView(O.W, O.H).s, at = (p) => P.project(p[0], p[1], page ? G.P.p[2] : p[2], page);
+    // once you have seen it there is no not seeing it: solid above the page, dashed below
+    if (L.known && k > 0.02 && u > 0.5) for (const above of [0, 1]) { g.setLineDash(above ? [] : [4.5, 3.5]); g.strokeStyle = css(above ? mixc(INK, [141, 137, 126], 0.2) : mixc(INK, [141, 137, 126], 0.5), 0.75 * k); g.lineWidth = above ? 1.3 : 1; g.beginPath(); for (let i = 1; i < L.pts.length; i++) { const A = L.pts[i - 1], B = L.pts[i]; if ((A[2] + B[2] > 2 * G.level ? 1 : 0) !== above || Math.abs(A[2] - G.level) > 40) continue; const a = at(A), b = at(B); if (a && b) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } } g.stroke(); g.setLineDash([]); }
+    // how many sides he has left
+    let f = null, bs = 1e9; for (const q of L.list) if (q.f.present) { const d = q.f.d + (q.f === L.tag ? -6 : 0); if (d < bs) { bs = d; f = q.f; } } if (!f || G.point > 0.3) return; L.tag = f; const s = page ? at(f.p) : P.project(f.p[0], f.p[1], f.p[2] + 0.5, false); if (!s) return;
+    const n = Math.ceil(L.sides), x = clamp(s[0] + f.R * s1 * (page ? 1 : 0.5) + 14, 8, O.W - 110), y = s[1] + 5; O.text(n + (n === 1 ? ' side' : ' sides'), x, y, O.phone ? 17 : 19, css(O.fg), { italic: true });
+  },
+};

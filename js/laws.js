@@ -382,3 +382,66 @@ export class Nought {
   hides(G) { return G.point > 0.93; }
 }
 export const SOLILOQUY = [['Infinite', 'beatitude', 'of existence!'], ['It is;', 'and there is', 'none else', 'beside It.'], ['Ah, the joy,', 'ah,', 'the joy', 'of Thought!'], ['Sweet', 'rebellion', 'stirred up', 'to result', 'in triumph!']];
+
+// ================================================================ The One
+// There is only one of him. He goes up through the page, and back down, and up again, and wherever he crosses it there seems
+// to be another; so wound one and you wound them all, pairs of him come out of nothing and go back into it, and since he
+// comes from before and goes on after, the count is always odd. (Wheeler told Feynman as much about electrons, on the telephone.)
+const PTS = 170, HALFWAY = 34;
+export class One {
+  constructor(G) {
+    const p = G.P.p; this.kind = 'one'; this.sides = 360; this.floor = 240; this.rate = 0.95; this.W = 0; this.want = 1; this.ph = 0; this.t = 0; this.c = [p[0] * 0.5, p[1] * 0.5]; this.th = G.psi - 0.6; this.list = []; this.known = 0; this.fall = false; this.pts = Array.from({ length: PTS + 1 }, () => [0, 0, 0]);
+    this.last = 360; this.fires = true; this.sn = 0; this.solve(G); this.meet(G);
+  }
+  at(s, o) {
+    const a = this.th + TAU * 1.9 * (s - 0.5) + 0.11 * this.t; o[2] = this.z(s);
+    if (this.fall) { const b = this.th + 0.11 * this.t, r = this.r; o[0] = this.c[0] + r * (Math.sin(a) - Math.sin(b)); o[1] = this.c[1] + r * (Math.cos(a) - Math.cos(b)); return o; }      // he comes undone, and hangs straight
+    const r = 16 + 5.5 * Math.sin(TAU * 2.6 * s + 0.23 * this.t); o[0] = this.c[0] + r * Math.sin(a); o[1] = this.c[1] + r * Math.cos(a); return o;
+  }
+  drop() { const q = this.list[this.list.length >> 1]; this.fall = true; this.r = 15; this.c = q ? [q.f.p[0], q.f.p[1]] : [this.c[0], this.c[1]]; }
+  z(s) { return HALFWAY * (2 * s - 1) + this.W * Math.sin(TAU * 4.5 * (s - 0.5) + this.ph); }
+  solve() { const h = this.lvl || 0; for (let i = 0; i <= PTS; i++) { this.at(i / PTS, this.pts[i]); this.pts[i][2] += h; } }
+  // where he crosses the page, in the order he does it
+  roots() { const o = [], n = 220; let a = this.z(0); for (let i = 1; i <= n; i++) { const b = this.z(i / n); if (a * b <= 0 && a !== b) o.push((i - 1 + a / (a - b)) / n); a = b; } if (o.length % 2 === 0) o.pop(); return o; }
+  meet(G) {
+    const R = this.roots(), L = this.list;
+    while (L.length > R.length) { let k = 0, bs = 1e9; if (L.length < 2) break; for (let i = 0; i + 1 < L.length; i++) { const d = L[i + 1].s - L[i].s; if (d < bs) { bs = d; k = i; } } const [a, b] = L.splice(k, 2); a.f.gone = b.f.gone = true; G.ev('pair', { p: a.f.p.slice(), out: true }); }
+    while (L.length < R.length) {
+      if (!L.length) { L.push(this.body(G, R[0])); continue; } let k = 0, bs = 1e9; for (let i = 0; i + 1 < R.length; i++) { const d = R[i + 1] - R[i], far = Math.min(...L.map((q) => Math.min(Math.abs(q.s - R[i]), Math.abs(q.s - R[i + 1])))); if (d - 3 * far < bs) { bs = d - 3 * far; k = i; } }
+      const a = this.body(G, R[k]), b = this.body(G, R[k + 1]); let j = 0; while (j < L.length && L[j].s < R[k]) j++; L.splice(j, 0, a, b); G.ev('pair', { p: a.f.p.slice() });
+    }
+    L.forEach((q, i) => { q.s = R[i]; q.up = i % 2 === 0; });
+  }
+  body(G, s) { const w = this.at(s, [0, 0, 0]), f = G.spawn('poly', { at: [w[0], w[1]], h: G.level, n: 60, R: 2.5, hp: 1e6, fixed: true, enter: 0.35, wave: true, mind: () => false }); f.loose = true; f.one = true; return { s, f, up: true }; }
+  see(G) { this.known = 1; G.ev('insight', { p: G.P.p.slice() }); }
+  before(G, inp, dtr) {
+    const dt = dtr * G.ts; this.t += dt; this.ph += dt * 0.5; this.lvl = G.level; const p = G.P.p, k = Math.min(1, dt * 0.35), n = this.list.length;
+    if (this.fall) { const f = this.list[0] && this.list[0].f, x = f ? f.p[0] - p[0] : 0, y = f ? f.p[1] - p[1] : 0, d = Math.hypot(x, y) || 1, v = d < 16 ? 5.5 : 0; this.c[0] += (x / d) * v * dt; this.c[1] += (y / d) * v * dt; const l = Math.hypot(this.c[0], this.c[1]); if (l > 26) { this.c[0] *= 26 / l; this.c[1] *= 26 / l; } this.W *= Math.exp(-dt * 2.4); this.r *= Math.exp(-dt * 0.8); }
+    else { this.c[0] += (clamp(p[0], -16, 16) - this.c[0]) * k; this.c[1] += (clamp(p[1], -16, 16) - this.c[1]) * k; this.W = clamp(this.W + dt * (n < this.want ? 9 : n > this.want ? -9 : 0), 0, 33); }
+    this.solve(); this.meet(G); const many = this.sides > 24.5, num = many ? 60 : Math.max(3, Math.ceil(this.sides));
+    this.list.forEach((q, i) => { const f = q.f, w = this.at(q.s, this._w ||= [0, 0, 0]); f.swing = G.a[1] < 0.995; if (f.swing) { const e = (f.g[0] - p[0]) * G.F[0] + (f.g[1] - p[1]) * G.F[1], v = Math.abs(e) < 13 ? 11 * Math.sign(e || 1) * (1 - G.a[1]) * dt : 0; f.g[0] += G.F[0] * v; f.g[1] += G.F[1] * v; this.c[0] = f.g[0]; this.c[1] = f.g[1]; } else { f.g[0] = w[0]; f.g[1] = w[1]; } f.hh = G.level; f.up = q.up; f.style = q.up ? 1 : 3; f.n = many ? (q.up ? 60 : 54) : num; f.R = many ? 2.5 : 2.1 + 0.02 * num; f.hp = 1e6; f.fire = !this.fires ? null : q.up ? (f.fire && f.fire.kind === 'burst' ? f.fire : { kind: 'burst', n: 13, beats: 4, off: (i % 4) * 0.25, sp: 10, first: 1.2, cd: 1 }) : f.fire && f.fire.kind === 'in' ? f.fire : { kind: 'in', n: 12, beats: 4, off: ((i + 1) % 4) * 0.25, sp: 9.5, r0: 14, first: 1.2, cd: 1 }; });
+  }
+  wounded(G, f, n) { if (!f.one) return false; this.lose(G, n * this.rate, f); return true; }
+  lose(G, n, f) {
+    const was = this.sides; this.sides = Math.max(this.floor, this.sides - n); G.score += Math.round((was - this.sides) * 25); for (const q of this.list) q.f.flash = Math.max(q.f.flash, q.f === f ? 1 : 0.55);
+    const step = this.fall ? 1 : 20, a = Math.ceil(was / step), b = Math.ceil(this.sides / step); if (b < a) { G.ev('side', { n: Math.ceil(this.sides), p: f.p.slice(), corner: this.fall }); G.tension = Math.min(1, G.tension + 0.05); if (this.fall) { G.kills[G.dim]++; G.freeze = 0.03; } }
+  }
+  pick(G) { if (!this.fall) return undefined; const q = this.list[0]; return q && q.f.present && q.f.grow > 0.4 ? q.f : undefined; }
+  // his own guards, who go by the rule and no longer know him
+  guards(G, n, at = 0) { const c = this.list[0]; for (let i = 0; i < n; i++) { const a = at + (i / n) * TAU, f = G.spawn('poly', { at: [c.f.p[0] + 24 * Math.cos(a), c.f.p[1] + 24 * Math.sin(a)], h: G.level, n: 3, R: 1.15, hp: 1.4, delay: i * 0.08, mind: (g, G) => { const o = this.list[0]; g.hh = G.level; if (!o || !this.fall) { g.u[0] = -Math.sin(g.t); g.u[1] = Math.cos(g.t); return false; } const x = o.f.p[0] - g.g[0], y = o.f.p[1] - g.g[1], d = Math.hypot(x, y) || 1; g.u[0] = (x / d) * 12; g.u[1] = (y / d) * 12; if (d < o.f.R + g.R && g.born > 0.5) { g.dead = true; G.ev('kill', { p: g.p.slice(), f: g, pts: 0, big: false, mult: 1 }); this.lose(G, 1, o.f); } return false; } }); f.k = 3; } }
+
+  // ---------------------------------------------------------------- the fifth way: one of you for everything you might have done
+  after(G, dt) {
+    const a = G.a[4], S = G.selves, p = G.P.p, N = 6; if (a > 0.02 && !S.length) for (let i = 0; i < N; i++) S.push({ p: p.slice(), q: G.P.q.slice(), k: 0, cd: i * 0.12, i }); if (a < 0.01) { S.length = 0; return; }
+    const v = G.P.v, r = 6.4 * a; this.sw = (this.sw || 0) + dt * 0.55;
+    for (const s of S) {
+      s.cd -= dt; s.k += ((s.cd <= 0 ? 1 : 0) - s.k) * Math.min(1, dt * 7); const g = (s.i / N) * TAU + this.sw, x = p[0] + r * Math.cos(g), y = p[1] + r * Math.sin(g), k = Math.min(1, dt * 9); s.p[0] += (x - s.p[0]) * k; s.p[1] += (y - s.p[1]) * k; s.p[2] = p[2]; s.p[3] = p[3];
+      // it turned where you did not
+      const h = Math.atan2(v[0], v[1]) + (s.i - 2.5) * 0.35; s.q[0] = G.P.q[0]; s.q[1] = G.P.q[1]; s.q[2] = Math.sin(-(G.P.head ?? h) / 2 + (s.i - 2.5) * 0.12); s.q[3] = Math.cos(-(G.P.head ?? h) / 2 + (s.i - 2.5) * 0.12);
+      if (s.k > 0.5) for (const b of G.bolts) if (!b.tame && Math.abs(b.x - s.p[0]) < 0.9 && Math.abs(b.y - s.p[1]) < 0.9 && Math.abs(b.h - s.p[2]) < 1) { b.life = 0; s.k = 0; s.cd = 3.5; G.ev('perhaps', { p: s.p.slice(), self: true }); break; }
+    }
+    if (G.P.shotN !== this.sn) { this.sn = G.P.shotN; const f = G.lock; if (f && f.p) for (const s of S) { if (s.k < 0.6) continue; const x = f.p[0] - s.p[0], y = f.p[1] - s.p[1], z = (f.p[2] - s.p[2]) * G.a[2], l = Math.hypot(x, y, z) || 1; G.shots.push({ x: s.p[0], y: s.p[1], h: s.p[2], vx: (x / l) * 88, vy: (y / l) * 88, vh: (z / l) * 88, life: 0.7, dmg: G.mods.dmg * 0.36, pierce: 0, hit: null, home: 0, t0: G.t, x0: s.p[0], y0: s.p[1], h0: s.p[2] }); } }
+  }
+  hurt(G) { const S = G.selves.filter((s) => s.k > 0.5); if (G.a[4] < 0.5 || !S.length) return false; const s = S[(G.rand() * S.length) | 0]; s.k = 0; s.cd = 4; G.P.inv = 0.8; G.ev('perhaps', { p: G.P.p.slice() }); return true; }
+  end(G) { G.selves.length = 0; for (const q of this.list) q.f.gone = true; }
+}
