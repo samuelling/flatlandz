@@ -382,7 +382,7 @@ export class Painter {
       const k = f.R * f.s, ph = f.seed * 10, fl = Math.min(1, f.flash), gl = 0.55 + 0.9 * f.charge + 0.25 * Math.sin(t * 3 + ph), [x, y, h] = f.p;
       const N = (s, z = 0) => add('nucleus', x, y, h + z, f.q, s * (1 + 0.16 * f.charge + 0.04 * Math.sin(t * 6 + ph)), 2, 0, 0.8, fl, ph, 1);
       switch (f.type) {
-        case 'glome': add('glome', x, y, h, f.q, k * 0.94, 1, 0, 1.15, fl, ph, gl); N(k * 0.42); break;
+        case 'glome': add('glome', x, y, h, f.q, k * 0.94, 1 + 0.4 * (f.tint || 0), 0, 1.15, fl, ph, gl); N(k * 0.42); break;
         case 'keep': add('keep', x, y, h, f.q, k, 3, 0, 1.4, Math.max(fl * 0.5, f.ping * 0.4), ph, gl); N(k * 0.46, 0.36 * k); break;
         case 'shell': add('shell', x, y, h, f.q, f.R * f.sWall, 3, 0, 1.4, f.ping * 0.5, ph, gl); N(k * 0.5); break;
         case 'heart': N(k); break;

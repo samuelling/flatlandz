@@ -2,7 +2,7 @@
 // a pull up and out of it, and the same world again, which you cannot see the old way.
 import { clamp, lerp, smooth, TAU } from './core.js';
 import { chase, hover, post, dart } from './minds.js';
-import { Ranks, Families, Strangers, Thread, Nought, SOLILOQUY, One, Undone, Cage } from './laws.js';
+import { Ranks, Families, Strangers, Thread, Nought, SOLILOQUY, One, Undone, Cage, Old } from './laws.js';
 
 const PI = Math.PI;
 
@@ -160,6 +160,20 @@ export const OTHER = [
     // and back through it
     d.unhint(); G.foldTo(2, 1.3); yield () => G.vd < 2.25; L.back(G); d.say('It is taken back.', 3); yield d.bars(2); d.hint('Be where you were, and your shots come home.', 'Be where you were, and your shots come home.', 6);
     yield () => L.T <= 0.01; L.struck = 0; d.unhint(); d.say('The record has been corrected.', 3.5); G.ev('amen'); yield d.bars(1);
+  } },
+
+  { no: 'XVI', name: 'The Old Order', dim: 3, land: 'orchard', law: (G) => new Old(G), *run(d) {
+    const G = d.G, L = G.law, gun = { guns: 4, fire: { kind: 'aim', beats: 4, sp: 11 } }, host = (m, a, o = {}) => d.around('glome', m, { r: 23, a, arc: o.arc || 1.7, h: 8, v: 6.5, R: 1.25, hp: 5, ...o });
+    G.reach = [3, 3]; d.say('The Old Order. They have always been old.', 4); host(8, 0); yield d.bars(1);
+    d.say('Ahead of you it is already later.', 4); d.hint('Fly at them and they are old. Fly from them and they are young.', 'Fly at them and they are old. Fly from them and they are young.', 9); host(8, PI, gun); yield d.bars(1);
+    host(9, 0.8, gun); yield d.bars(1); host(8, -2.2, gun); yield d.bars(1); d.say('Only stand still, and they are in their prime.', 4); host(10, 0, { arc: 2.4, ...gun }); yield d.bars(1); host(9, PI, gun); yield d.bars(1);
+    // out: the whole of everybody's life lies along one more direction
+    G.reach = [3, 4]; G.foldTo(4, 1.6); yield () => G.vd > 3.7; L.see(G); d.unhint(); d.say('Later is only a direction.', 4); d.hint('Slide along it with Q and E.', 'Drag sideways on the right to slide along it.', 7); host(12, 0, { arc: TAU, ...gun }); yield d.bars(2); host(12, 1, { arc: TAU, ...gun }); yield d.bars(1); host(12, 2, { arc: TAU, ...gun }); yield d.bars(1);
+    // and back, to the one who has always been King
+    G.foldTo(3, 1.4); G.season = 0; yield d.bars(1); d.unhint(); G.reach = [2, 4]; const k = (L.king = d.at('glome', { r: 20, a: 0, h: 9, R: 3, hp: 90, mind: hover({ d: 15, v: 4.4, turn: 2.6 }), fire: { kind: 'burst', n: 18, beats: 4, sp: 10 } })); k.king = true; k.T = { ...k.T, label: 'the King', score: 1500 }; d.hearts = [k]; d.hearts.name = 'the King';
+    d.say('He has always been King. It depends how you look at him.', 4.5);
+    for (let i = 0; i < 11 && !k.dead; i++) { host(7 + (i % 3), i * 2.3, i % 2 ? gun : {}); yield d.any(() => k.dead, d.bars(1)); }
+    yield d.any(() => k.dead, d.bars(3)); d.hearts = null; if (k.dead) d.say(L.end_ < 0 ? 'He was only a boy.' : 'He was only an old man.', 4); else k.leaving = k.gone = true; L.king = null; d.dismiss(); yield d.bars(1);
   } },
 
   { no: 'XVII', name: 'The One', dim: 2, land: 'lawn', opts: { no: 9 }, boss: true, span: [0, 5], law: (G) => new One(G), *run(d) {

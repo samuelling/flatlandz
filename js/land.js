@@ -28,6 +28,7 @@ export const RECIPES = {
   stacks:   { river: 90, bed: 3.6, rough: 1.0, wall: 47, rise: 30, hills: 15, kh: 14.5, trees: 0, side: 380, pine: 0.5, birch: 0.2, rocks: 40 },
   lawn:     { river: 4, bed: 1.6, rough: 1.0, wall: 46, rise: 25, hills: 4, kh: 8.5, inner: 27, trees: 12, side: 680, pine: 0.2, birch: 0.45, rocks: 16 },
   maze:     { river: 0, bed: -1.5, rough: 0.35, wall: 54, rise: 26, hills: 0, kh: 1, trees: 0, side: 720, pine: 0.3, birch: 0.3, rocks: 0, hedges: true },
+  orchard:  { river: 4, bed: 1.6, rough: 1.0, wall: 46, rise: 25, hills: 2, kh: 8.5, inner: 30, trees: 42, side: 760, pine: 0.0, birch: 0.35, rocks: 14, still: true },
   open:     { river: 9, bed: 2.4, rough: 1.2, wall: 46, rise: 28, hills: 6, kh: 10, inner: 31, trees: 12, side: 620, pine: 0.4, birch: 0.3, rocks: 26 },
 };
 
@@ -107,7 +108,7 @@ export class Land {
       if (C) { const q = (Math.hypot(x - C.x, y - C.y) - C.r + 0.8 * Math.sin(Math.atan2(y - C.y, x - C.x) * 5)) / 2.9; if (q < 2 && q > -2) { const e = C.h * Math.exp(-(q ** 4)) * (0.9 + 0.22 * this.nz.n2(x * 0.4 + 5, y * 0.4)); h0 += e; h1 += e; } }
       const o = j * NC + c;
       // winter silts the river up a little; autumn is wetter
-      s.H[0][o] = h0 + (h0 < 1 ? 0.5 : 0.15); s.H[1][o] = h1; s.H[2][o] = h2 - (h2 < 1 ? 0.35 : 0);
+      if (J.P.still) s.H[0][o] = s.H[1][o] = s.H[2][o] = h1; else { s.H[0][o] = h0 + (h0 < 1 ? 0.5 : 0.15); s.H[1][o] = h1; s.H[2][o] = h2 - (h2 < 1 ? 0.35 : 0); }
     }
   }
 

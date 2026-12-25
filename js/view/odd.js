@@ -237,3 +237,15 @@ LAWS.cage = {
     void g;
   },
 };
+
+// ---------------------------------------------------------------- The Old Order
+LAWS.old = {
+  // what he was and what he will be, once you know that he is all of them
+  bodies(L, G, P) {
+    if (!L.known || G.a[2] < 0.5) return; const B = P.body.glome; if (!B.gg) return;
+    for (const f of G.foes) { if (f.type !== 'glome' || f.dead || f.t < 0 || f.grow < 0.5) continue; const g = 0.30 * f.grow, y = f.R0 * 0.44, o = f.R0 * 1.02; if (f.stage >= 0) B.add(f.p[0], f.p[1], f.p[2], y, y, y, f.q, -1, f.seed * 10, 0, g, true); if (f.stage < 0) B.add(f.p[0], f.p[1], f.p[2], o, o, o, f.q, 1, f.seed * 10, 0, g * 0.7, true); }
+  },
+  over(L, G, O, P, u, tau) {
+    const f = L.king; if (!f || f.dead || f.t < 0) return; const page = tau < 0.03, s = P.project(f.p[0], f.p[1], page ? G.P.p[2] : f.p[2] + f.R + 0.9, page); if (!s || s[1] < 40) return; const a = f.age, t = a < -0.66 ? 'a boy' : a < -0.36 ? 'the heir' : a < 0.36 ? 'the King' : a < 0.66 ? 'an old man' : 'a very old man'; O.text(t, s[0], s[1] - (page ? f.R * pageView(O.W, O.H).s + 6 : 4), O.phone ? 17 : 20, css(O.fg), { italic: true, align: 'center' });
+  },
+};

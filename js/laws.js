@@ -545,3 +545,26 @@ export class Cage {
   }
   end(G) { G.mute = false; this.phi = 0; }
 }
+
+// ================================================================ The Old Order
+// There is no one Now. It is a slice, and the way you move tilts it: ahead of you it is already later, behind you it is still
+// early. So fly at a man and he is old, fly from him and he is a boy, and only when you stand still is he in his prime.
+const SLANT = 0.62;
+export class Old {
+  constructor(G) { this.kind = 'old'; this.sl = [0, 0]; this.known = 0; this.king = null; }
+  see(G) { this.known = 1; G.ev('insight', { p: G.P.p.slice() }); }
+  end(G) { G.tilt = [0, 0]; }
+  present(G, f) { return f.type === 'gate' ? undefined : f.grow > 0.05; }
+  after(G, dt) { const v = G.P.v, k = 1 - Math.exp(-3.4 * dt), a = SLANT / 15.5; this.sl[0] += (v[0] * a - this.sl[0]) * k; this.sl[1] += (v[1] * a - this.sl[1]) * k; const q = Math.hypot(...this.sl), m = q > SLANT * 1.3 ? (SLANT * 1.3) / q : 1; G.tilt = [this.sl[0] * m, this.sl[1] * m]; }
+  foe(G, f) {
+    if (f.type === 'gate') return; const P = G.P.p, w = P[3] + G.tilt[0] * (f.g[0] - P[0]) + G.tilt[1] * (f.g[1] - P[1]), a = clamp(w / 4.6, -1, 1); if (f.R0 === undefined) { f.R0 = f.R; f.gun = f.fire; f.fall = 0; } f.age = a; f.tint = a; f.p[3] = P[3]; f.w0 = P[3]; f.s = 1;
+    f.R = f.R0 * (a < 0 ? lerp(1, 0.46, smooth(0.1, 0.9, -a)) : lerp(1, 0.94, a)); const prime = Math.abs(a) < 0.36; f.fire = prime ? f.gun : null; if (!prime) f.charge = 0; f.stage = a > 0.36 ? 1 : a < -0.36 ? -1 : 0;
+  }
+  pick(G) { const k = this.king; if (!k || k.dead || !k.present || k.grow < 0.5) return undefined; if (k.stage !== 0 && k.d < 44) return k; let b = null, bs = 1e9; for (const f of G.foes) if (f !== k && f.present && !f.dead && f.type === 'glome' && f.grow > 0.4 && f.d < bs) { bs = f.d; b = f; } return b || k; }
+  deaf(G, f) { return f.king && f.stage === 0; }                                     // in his prime nothing touches him
+  wounded(G, f, n) {
+    if (f.king) { f.hp -= n; if (f.hp <= 0 && !f.dead) { this.end_ = f.stage; G.kill(f, f.p); } return true; }
+    if (f.stage > 0 && !f.dead) { f.hp = 0; G.kill(f, f.p); G.ev('crumble', { p: f.p.slice() }); return true; } if (f.stage < 0) { f.hp -= n; if (f.hp <= 0 && !f.dead) G.kill(f, f.p); return true; } return false;
+  }
+  hurt(G, why, f) { if (!f || !f.type || f.stage === undefined) return false; const P = G.P.p, v = G.P.v, d = Math.hypot(f.p[0] - P[0], f.p[1] - P[1]) || 1, to = ((f.p[0] - P[0]) * v[0] + (f.p[1] - P[1]) * v[1]) / d; if (f.king || (Math.abs(to) < 4 && f.stage === 0)) return false; if (!f.dead) { G.kill(f, f.p); G.ev('crumble', { p: f.p.slice() }); } return true; }
+}
