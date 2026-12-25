@@ -690,11 +690,11 @@ void main() {
 // The page seen as what it is, a globe with a point missing. uD is how far off the eye stands: at 1 it sits on the far pole and
 // sees a flat map, further away it sees the globe itself, and uPhi is how far that has been turned over.
 export const GLOBE_F = /* glsl */ `
-precision highp float; varying vec2 vUv; uniform sampler2D tIn; uniform vec3 uPaper;
-uniform vec2 uQ, uC, uR2, uF2, uSpan; uniform float uRc, uPhi, uD, uSig, uBox, uPx1;
+precision highp float; varying vec2 vUv; uniform sampler2D tIn, tNear; uniform vec3 uPaper;
+uniform vec2 uQ, uC, uR2, uF2, uSpan; uniform float uRc, uPhi, uD, uSig, uBox, uNear, uPx1;
 vec4 at(vec3 S) {
   float c = cos(uPhi), s = sin(uPhi); vec3 T = vec3(S.x, S.y * c + S.z * s, -S.y * s + S.z * c); vec2 z = T.xy / max(1.0 - T.z, 1e-4) * uRc, w = uR2 * z.x + uF2 * z.y, t = w / uBox + 0.5;
-  float in_ = step(abs(t.x - 0.5), 0.499) * step(abs(t.y - 0.5), 0.499); vec3 k = texture2D(tIn, t).rgb; return vec4(mix(uPaper, k, in_), smoothstep(-0.05, 0.05, S.z));
+  float in_ = step(abs(t.x - 0.5), 0.499) * step(abs(t.y - 0.5), 0.499); vec3 k = texture2D(tIn, t).rgb; vec2 m = w / uNear, e = abs(m); k = mix(k, texture2D(tNear, m + 0.5).rgb, 1.0 - smoothstep(0.45, 0.495, max(e.x, e.y))); return vec4(mix(uPaper, k, in_), smoothstep(-0.05, 0.05, S.z));
 }
 void main() {
   vec2 p = uQ + uR2 * (vUv.x - 0.5) * uSpan.x + uF2 * (vUv.y - 0.5) * uSpan.y, r = (p - uC) / uRc, X = vec2(dot(r, uR2), dot(r, uF2)) * 2.0 / uSig;

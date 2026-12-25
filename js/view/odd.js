@@ -61,7 +61,7 @@ LAWS.families = {
     }
     // the red thread is you
     const w = L.path; for (let i = 1; i < w.length; i++) if (w[i][2] > w[i - 1][2]) rod(S, w[i - 1], w[i], 0.13, 0.13, 100, { style: 0 });
-    for (const f of L.knots) if (!f.dead && !f.gone && f.grow > 0.05) { const k = f.R * (0.9 + 0.12 * Math.sin(G.real * 6 + f.seed * 9)) * f.grow; P.body.nucleus.add(f.p[0], f.p[1], f.p[2], k, k, k, f.q, Math.min(1, f.flash), f.seed * 9, 2, 1); }
+    for (const f of L.knots) if (!f.dead && !f.gone && f.grow > 0.05) { const k = f.R * (0.9 + 0.12 * Math.sin(G.real * 6 + f.seed * 9)) * f.grow * lerp(0.3, 1, thin(f.p, f.p, f.R)); P.body.nucleus.add(f.p[0], f.p[1], f.p[2], k, k, k, f.q, Math.min(1, f.flash), f.seed * 9, 2, 1); }
   },
   // where the sheet cuts the trees, as it sinks through them
   marks(L, G, P, mark, H) {
@@ -212,7 +212,7 @@ LAWS.undone = {
     L.rounds.slice(-170).forEach((b) => { if (b.t > top || b.e - b.t < 0.2) return; const e = Math.min(b.e, top); rod(S, [b.x, b.y, z(b.t)], [b.x + b.vx * (e - b.t), b.y + b.vy * (e - b.t), z(e)], 0.05, 0.05, 54, { style: 0 }); });
     L.mine.forEach((s, i) => { if (i % 2 || s.t > top || s.e - s.t < 0.05) return; const e = Math.min(s.e, top); rod(S, [s.x, s.y, z(s.t)], [s.x + s.vx * (e - s.t), s.y + s.vy * (e - s.t), z(e)], 0.032, 0.032, 60, { style: 0, glow: 1 }); });
     const b = L.ball; if (b && b.t < top) P.body.nucleus.add(b.x, b.y, z(b.t), b.R, b.R, b.R, [0, 0, 0, 1], 0, 3, 1, 0.6);
-    for (const f of L.knots) if (!f.dead && !f.gone && f.t > 0 && f.grow > 0.05) { const k = f.R * (0.92 + 0.14 * Math.sin(G.real * 6 + f.seed * 9)) * f.grow; P.body.nucleus.add(f.p[0], f.p[1], f.p[2], k, k, k, f.q, Math.min(1, f.flash), f.seed * 9, 2, 1); }
+    for (const f of L.knots) if (!f.dead && !f.gone && f.t > 0 && f.grow > 0.05) { const k = f.R * (0.92 + 0.14 * Math.sin(G.real * 6 + f.seed * 9)) * f.grow * lerp(0.3, 1, thin(f.p, f.p, f.R)); P.body.nucleus.add(f.p[0], f.p[1], f.p[2], k, k, k, f.q, Math.min(1, f.flash), f.seed * 9, 2, 1); }
   },
   marks(L, G, P, mark, H) {
     if (L.mode !== 'back' || G.a[2] > 0.5) return; const T = L.T;
