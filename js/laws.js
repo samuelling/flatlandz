@@ -358,7 +358,7 @@ const SPEED_ = 15.5;
 // and what colour that makes it. The King hears whatever is done to him as a thought of his own.
 const SPOT = 0.21;
 export class Nought {
-  constructor(G) { this.kind = 'nought'; this.notes = []; this.v = 0; this.you = 0; this.lit = 0; this.said = []; this.old = []; this.n = 0; this.miss = 0; this.t = 0; this.title = 0; this.shut = 1; this.go = false; G.mute = true; }
+  constructor(G) { this.kind = 'nought'; this.notes = []; this.v = 0; this.you = 0; this.lit = 0; this.said = []; this.old = []; this.n = 0; this.miss = 0; this.idle = 0; this.t = 0; this.title = 0; this.shut = 1; this.go = false; G.mute = true; }
   // a bar of eight slots: x is someone else, o is you
   bar(at, pat, words = []) { let w = 0; [...pat].forEach((c, i) => { if (c !== '.') this.notes.push({ at: at + i / 8, you: c === 'o', word: c === 'x' ? words[w++] || '' : '', first: c === 'x' && w === 1 && words.length > 0, done: 0, rung: false }); }); }
   steer(G) { G.P.v[0] = G.P.v[1] = 0; return G.vd < 0.98; }
@@ -366,14 +366,14 @@ export class Nought {
     if (G.vd > 0.5) return false; let b = null, bs = 1e9; for (const n of this.notes) { if (n.done) continue; const d = Math.abs((G.bar - n.at) * 2.4); if (d < bs) { bs = d; b = n; } }
     if (!b || bs > SPOT * 1.5) { this.lit = Math.max(this.lit, 0.25); G.ev('nought', { k: 'none' }); return true; }
     if (b.you) { b.done = 3; G.P.inv = 0; G.ev('nought', { k: 'you' }); G.hurt('self'); return true; }
-    b.done = 1; this.n++; this.lit = 1; const q = bs < 0.075 ? 3 : bs < 0.14 ? 2 : 1, pts = q * 50; G.score += pts; G.kills[0]++; G.marks.push({ y: G.real, k: 'kill', f: 'point', d: 0 }); this.best = { q, t: 0, pts };
+    b.done = 1; this.n++; this.idle = 0; this.lit = 1; const q = bs < 0.075 ? 3 : bs < 0.14 ? 2 : 1, pts = q * 50; G.score += pts; G.kills[0]++; G.marks.push({ y: G.real, k: 'kill', f: 'point', d: 0 }); this.best = { q, t: 0, pts };
     if (b.word) { if (b.first) { this.old = this.said; this.oldT = 0; this.said = []; } this.said.push(b.word); } G.ev('nought', { k: 'hit', q, n: this.n, word: b.word }); return true;
   }
   after(G, dt, dtr) {
     this.t += dtr; this.lit *= Math.exp(-dtr * 9); this.oldT = (this.oldT || 0) + dtr; if (this.best) this.best.t += dtr; let v = 0, y = 0;
     for (const n of this.notes) {
       const d = (G.bar - n.at) * 2.4; if (d < -0.75 || d > 1.5) continue; if (!n.rung && d > -0.6) { n.rung = true; G.ev('nought', { k: 'come', you: n.you, at: -d }); }
-      if (!n.done && d > SPOT) { n.done = 2; if (!n.you) { this.miss++; G.ev('nought', { k: 'miss' }); if (this.miss % 3 === 0) G.hurt('point'); } }
+      if (!n.done && d > SPOT) { n.done = 2; if (!n.you) { this.miss++; G.ev('nought', { k: 'miss' }); if (++this.idle % 4 === 0) G.hurt('point'); } }
       const e = d < 0 ? Math.pow(clamp(1 + d / 0.62, 0, 1), 2.4) : Math.exp(-d * (n.done === 1 ? 16 : 6.5)); if (n.you) y = Math.max(y, e); else v = Math.max(v, e);
     }
     // the line widens until there is nothing else, and at the end it draws in again
