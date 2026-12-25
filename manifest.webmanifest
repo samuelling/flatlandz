@@ -1,7 +1,7 @@
 {
   "name": "Flatlandz",
   "short_name": "Flatlandz",
-  "description": "A shooter in one, two, three and four dimensions.",
+  "description": "A shooter in every dimension from nought to five.",
   "id": "/flatlandz/",
   "start_url": "./",
   "scope": "./",

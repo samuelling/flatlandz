@@ -1,7 +1,7 @@
 // Runs the loop and turns the pages.
 import { clamp, smooth, smoother } from './core.js';
 import { Sim } from './sim.js';
-import { Director, PLATES } from './script.js';
+import { Director, PLATES, PART2 } from './script.js';
 import { loadModels, loadBrush } from './view/assets.js';
 import { Painter } from './view/painter.js';
 import { Overlay } from './view/overlay.js';
@@ -104,9 +104,9 @@ function toTitle() {
   setTimeout(() => { $('end').hidden = $('pause').hidden = true; body.className = 'title' + (input.touch ? ' touch' : ''); attract(); state = 'title'; clip = clipTo = 0; contents(); frameFig(); window_(); $('veil').classList.remove('on'); sound.pause(false); }, 480);
 }
 function contents() {
-  const far = Q.has('all') ? 7 : seen.far || 0, box = $('plates');
-  box.querySelectorAll('button').forEach((b) => b.remove()); box.hidden = far < 1; document.documentElement.classList.toggle('known', far > 0); $('endless').hidden = !(seen.done || Q.has('all'));
-  for (let i = 1; i <= Math.min(far, PLATES.length - 1); i++) { const b = document.createElement('button'); b.textContent = PLATES[i].no; b.title = PLATES[i].name; b.onclick = () => begin(i); box.append(b); }
+  // every plate is open from the start, as in any book; the ones you have reached are in ink
+  const far = Q.has('all') ? 99 : seen.far || 0, box = $('plates'); box.textContent = ''; document.documentElement.classList.toggle('known', far > 0); $('endless').hidden = !(seen.done || Q.has('all'));
+  for (const [name, a, b] of [['Part I, This World', 0, PART2], ['Part II, Other Worlds', PART2, PLATES.length]]) { const p = document.createElement('p'), s = document.createElement('span'); s.className = 'lbl'; s.textContent = name; p.append(s); for (let i = a; i < b; i++) { const q = document.createElement('button'); q.textContent = PLATES[i].no; q.title = PLATES[i].name; q.setAttribute('aria-label', `Plate ${PLATES[i].no}, ${PLATES[i].name}`); if (i > far) q.className = 'new'; q.onclick = () => begin(i); p.append(q); } box.append(p); }
 }
 function pause(on) {
   if (on && state === 'play') { state = 'pause'; $('pause').hidden = false; body.classList.add('over'); sound.pause(true); label(); rate(); }

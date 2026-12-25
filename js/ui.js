@@ -44,8 +44,8 @@ export class UI {
     this.put('fade', no ? 1 : Math.round((1 - smooth(0, 0.3, G.point)) * 20) / 20, (v) => { this.root.setProperty('--there', v); });
     const pts = Math.max(0, G.score - (G.law && G.law.struck || 0)); this.shown += (pts - this.shown) * Math.min(1, dt * 9); if (Math.abs(pts - this.shown) < 1) this.shown = pts;
     this.put('score', Math.round(this.shown), (v) => { this.scoreE.textContent = comma(v); });
-    G.recent = G.recent.filter((r) => G.t - r.t < 14); const ds = new Set(G.recent.map((r) => r.d)), key = [1, 2, 3, 4].map((d) => +ds.has(d)).join('');
-    this.put('mult', key, () => { this.times.textContent = ds.size > 1 ? '×' + ds.size : ''; this.pips.forEach((p, i) => p.classList.toggle('on', ds.has(i + 1))); });
+    G.recent = G.recent.filter((r) => G.t - r.t < 14); const ds = new Set(G.recent.map((r) => r.d)), key = [0, 1, 2, 3, 4, 5].map((d) => +ds.has(d)).join('') + G.span;
+    this.put('mult', key, () => { this.times.textContent = ds.size > 1 ? '×' + ds.size : ''; this.pips.forEach((p, i) => { p.classList.toggle('on', ds.has(i)); p.hidden = i < G.span[0] || i > G.span[1]; }); });
     if (this.gates) { const P = G.P.p, far = (f) => Math.hypot(f.p[0] - P[0], f.p[1] - P[1]); let n = 0; this.gates.forEach((f, i) => { if (far(f) < far(this.gates[n])) n = i; }); this.put('near', n, () => { document.querySelectorAll('#offer div').forEach((d, i) => d.classList.toggle('near', i === n)); }); }
     this.put('boss', !!(this.D && this.D.hearts), (v) => { document.body.classList.toggle('boss', v); });
     this.put('hull', G.P.hp + '/' + G.P.hpMax, () => { this.hull.innerHTML = Array.from({ length: G.P.hpMax }, (_, i) => `<i class="${i < G.P.hp ? 'on' : ''}"></i>`).join(''); });
@@ -55,11 +55,11 @@ export class UI {
 // ================================================================ the run, as Minard drew Napoleon's army
 export function chart(G, W) {
   const L = G.log; if (L.length < 4) return '';
-  const small = W < 620, H = small ? 250 : 300, l = 24, r = small ? 10 : 66, t = 34, b = 46, y0 = L[0][0], y1 = L[L.length - 1][0], X = (y) => l + ((y - y0) / Math.max(1, y1 - y0)) * (W - l - r), Y = (v) => H - b - ((v - 1) / 3) * (H - t - b);
+  const small = W < 620, H = small ? 250 : 300, l = 24, r = small ? 10 : 66, t = 34, b = 46, y0 = L[0][0], y1 = L[L.length - 1][0], X = (y) => l + ((y - y0) / Math.max(1, y1 - y0)) * (W - l - r), lo = Math.min(1, ...L.map((q) => Math.round(q[1]))), hi = Math.max(4, ...L.map((q) => Math.round(q[1]))), Y = (v) => H - b - ((v - lo) / (hi - lo)) * (H - t - b), all = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
   const f = (n) => n.toFixed(1), clock = (s) => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0'), step = Math.max(1, Math.floor(L.length / 620)), P = L.filter((_, i) => i % step === 0 || i === L.length - 1);
   let s = `<svg viewBox="0 0 ${W} ${H}" font-family="ETBook, Palatino, Georgia, serif" font-size="${small ? 14 : 16}" fill="#16140f" role="img" aria-label="Dimension over the course of the flight">`;
-  for (const v of [1, 2, 3, 4]) s += `<text x="${l - 12}" y="${f(Y(v) + 5)}" text-anchor="end">${v}</text><path d="M${l - 7} ${f(Y(v))}h5" stroke="#16140f" stroke-width=".8"/>`;
-  s += `<path d="M${l - 2} ${f(Y(1))}V${f(Y(4))}" stroke="#16140f" stroke-width=".8"/>`;
+  for (const v of all) s += `<text x="${l - 12}" y="${f(Y(v) + 5)}" text-anchor="end">${v}</text><path d="M${l - 7} ${f(Y(v))}h5" stroke="#16140f" stroke-width=".8"/>`;
+  s += `<path d="M${l - 2} ${f(Y(lo))}V${f(Y(hi))}" stroke="#16140f" stroke-width=".8"/>`;
   let last = -99;
   for (const m of G.marks) if (m.k === 'plate') { const x = X(m.y), lab = m.no.replace('Appendix', 'A.'); s += `<path d="M${f(x)} ${t - 8}V${H - b + 8}" stroke="#c9c5b8" stroke-width=".7"/>`; if (x - last > (small ? 20 : 26)) { s += `<text x="${f(x + 3)}" y="${t - 13}" fill="#8d897e">${lab}</text>`; last = x; } }
   s += `<path d="M${P.map((q) => f(X(q[0])) + ' ' + f(Y(q[2]))).join('L')}" fill="none" stroke="#a5a196" stroke-width="1"/>`;

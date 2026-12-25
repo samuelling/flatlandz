@@ -37,7 +37,7 @@ body.over #hud, body.over #ov { opacity: 0; }
 #mult { margin-top: 5px; font-size: 16px; height: 18px; white-space: nowrap; }
 #mult span { margin-right: 9px; font-style: italic; }
 #mult i { font-style: normal; display: inline-block; width: 13px; text-align: center; opacity: .32; transition: opacity .3s; }
-#mult i.on { opacity: 1; color: var(--red); }
+#mult i.on { opacity: 1; color: var(--red); } #mult i[hidden] { display: none; }
 #hull { margin-top: 8px; display: flex; gap: 5px; justify-content: flex-end; }
 #hull i { width: 11px; height: 11px; border-radius: 50%; border: 1.3px solid var(--red); }
 #hull i.on { background: var(--red); }
@@ -85,7 +85,8 @@ h1 { font-weight: 400; font-style: italic; font-size: clamp(56px, 7.4vw, 124px);
 .go button:hover { color: var(--ink); border-color: var(--ink); }
 .more { margin: 16px 0 0; font-size: 17px; color: #4c493f; }
 .more p { margin: 6px 0; }
-.more .lbl { font-style: italic; margin-right: 8px; }
+.more .lbl { font-style: italic; display: block; font-size: .92em; }
+#plates { display: grid; gap: 7px; } #plates p { margin: 0; } #plates .new { color: #8d897e; }
 .more button { border-bottom: 1px solid var(--faint); margin-right: 12px; padding: 1px 1px; }
 .more button:hover { color: var(--red); border-color: var(--red); }
 .keys { border-collapse: collapse; margin: 26px 0 0; font-size: 16px; line-height: 1.5; color: #35322a; }
@@ -126,7 +127,7 @@ h2 { font-weight: 400; font-style: italic; font-size: clamp(32px, 4vw, 54px); li
   #front .go { order: 6; margin: 12px 0 0; font-size: 30px; }
   #front .go button { display: block; width: 100%; padding: 11px 0 13px; margin: 0; text-align: center; background: var(--red); color: var(--paper); border: 0; font-style: italic; }
   .more { order: 5; margin: 8px 0 0; font-size: 16px; }
-  .more p { margin: 4px 0; } .more button { min-width: 30px; padding: 5px 3px; margin-right: 8px; text-align: center; }
+  .more p { margin: 4px 0; } .more button { min-width: 26px; padding: 5px 2px; margin-right: 6px; text-align: center; } #plates { gap: 4px; } #plates p { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; } #plates .lbl { width: 100%; }
   #where { left: calc(8px + var(--sl)); top: calc(8px + var(--st)); font-size: 17px; padding: 3px 9px 4px; }
   #tally { right: calc(8px + var(--sr)); top: calc(8px + var(--st)); padding: 5px 9px 8px 12px; }
   #score { font-size: 28px; } #mult { font-size: 14px; margin-top: 3px; } #hull { margin-top: 6px; } #hull i { width: 9px; height: 9px; }
