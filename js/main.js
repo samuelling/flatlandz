@@ -81,7 +81,7 @@ function handout() { const pool = D.constructor.TOOLS.filter((t) => (D.tools[t.i
 
 function revive() {
   // the same flight goes on from the head of the plate you were on
-  $('end').hidden = true; body.classList.remove('over'); state = 'play';
+  $('end').hidden = true; body.classList.remove('over'); state = 'play'; if (D) D.lawless(); G.selves.length = 0; G.P.swing = 0;
   const P = G.P; P.alive = true; P.hp = P.hpMax; P.inv = 3; P.v = [0, 0, 0, 0]; G.foes = []; G.bolts = []; G.shots = []; G.pull = 0; G.point = 0; G.tension = 1; G.continues++; G.freeTension = false; G.motion = null; G.eyeTarget = 0;
   const old = D, i = Math.max(0, Math.min(PLATES.length - 1, old.i)); D = new Director(G, ui, old.endless || old.won ? 0 : i, old.endless || old.won); D.tools = old.tools; ui.D = D; ui.clear();
 }
@@ -129,8 +129,14 @@ if (!APP && /iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone) $(
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // ================================================================ the loop
+// Bars are counted by the music when there is any, so that what lands on the beat lands on the one you hear.
+let lead = null; const BAR = 2.4;
+function tempo(dtr) {
+  const b = state === 'play' ? sound.clock() : null; if (b === null) { lead = null; G.beatOutside = false; if (G.barOff) { G.beatOutside = true; G.bar += dtr / BAR; } return; }
+  if (!G.beatOutside || lead === null) lead = Math.round(G.bar - b); G.beatOutside = true; G.barOff = true; const to = b + lead, e = to - G.bar; if (Math.abs(e) > 0.75) lead = Math.round(G.bar - b); G.bar += Math.max(0, dtr / BAR + clamp(e, -0.3, 0.3) * Math.min(1, dtr * 3.5));
+}
 function advance(dtr, inp) {
-  const dt = G.step(inp, dtr); G.dtLast = dt;
+  tempo(dtr); const dt = G.step(inp, dtr); G.dtLast = dt;
   if (D && !(ui.held && D.won && G.point <= 0 && !G.motion)) D.step(dt);
   for (const e of G.events) { fx.event(e, G); sound.event(e, G); feel(e, G); if (e.type === 'kill') buzz(e); }
   G.events.length = 0; ratchet(G); fx.step(dt, dtr, G);
@@ -157,7 +163,7 @@ function loop(t) {
   const dtr = last ? clamp((t - last) / 1000, 0.001, 1 / 24) : 1 / 60; last = t; awake(state === 'play');
   if (state === 'pause') return;
   if (state === 'play') pace += (dtr - pace) * 0.02;
-  tick(dtr); draw(dtr); sound.dark = !!(D && D.hearts); sound.update(G, dtr);
+  tick(dtr); draw(dtr); sound.dark = !!(D && (D.hearts || (G.law && G.law.kind === 'one'))); sound.update(G, dtr);
 }
 
 // ================================================================ go

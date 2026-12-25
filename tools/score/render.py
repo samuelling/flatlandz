@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""render.py [out folder]: plays the score and writes it to assets/sound/ as the game wants it.
+"""render.py [out folder] [sections]: plays the score and writes it to assets/sound/ as the game wants it.
 
 One tune, and as many voices as there are dimensions. On the line a felt piano; on the page a second, wooden voice; in space a bowed
-ensemble, low strings and horns; past space a choir and wet glasses. Three sections of eight bars: A (the tune), B (its other side) and
-D (the same tune when something is wrong). Every section is rendered as separate parts that the game mixes by dimension (js/audio.js)."""
+ensemble, low strings and horns; past space a choir and wet glasses. Four sections of eight bars: A (the tune), B (its other side),
+C (the tune upside down, step for step about the A in the middle of it, for the Other Worlds) and D (the same tune when something is wrong). Every section is rendered as separate parts that the game mixes by dimension (js/audio.js)."""
 import sys, json, pathlib, subprocess, tempfile
 import numpy as np, soundfile as sf
 from scipy.signal import resample_poly
@@ -33,6 +33,16 @@ B = dict(root=[38, 34, 33, 36, 37, 39, 41, 36],
   vc=[[(0, 4, 53)], [(0, 4, 53)], [(0, 4, 53)], [(0, 4, 55)], [(0, 4, 56)], [(0, 4, 55)], [(0, 4, 57)], [(0, 4, 55)]],
   choir=[[(72, 69, 65, 50)], [(74, 69, 65, 46)], [(72, 69, 65, 45)], [(76, 67, 64, 48)], [(77, 72, 68, 49)], [(79, 70, 67, 51)], [(77, 72, 69, 53)], [(77, 72, 65, 48), (76, 70, 64, 48)]],
   glass=[(0, 4, 81), (4, 4, 77), (8, 4, 84), (12, 4, 79), (16, 4, 84), (20, 4, 82), (24, 4, 81), (28, 4, 79)])
+# every step up is a step down: C5 A4 F5 becomes F5 A5 C5
+C_ = dict(root=[38, 34, 33, 36, 40, 41, 33, 31], drive=True,
+  chord=[[57, 60, 65, 69], [57, 62, 65, 70], [55, 60, 64, 69], [55, 60, 64, 70], [58, 60, 64, 67], [57, 60, 65, 69], [57, 60, 64, 67], [58, 62, 65, 67]],
+  tune=[[(0, 1.5, 77), (1.5, .5, 81), (2, 2, 72)], [(0, 1.5, 74), (1.5, .5, 77), (2, 2, 82)], [(0, 1, 81), (1, 1, 76), (2, 1, 72), (3, 1, 69)], [(0, 1.5, 70), (1.5, .5, 72), (2, 2, 76)],
+        [(0, 1, 79), (1, 1, 76), (2, 1.5, 70), (3.5, .5, 72)], [(0, .5, 74), (.5, .5, 72), (1, 3, 77)], [(0, 1, 76), (1, 1, 72), (2, 1.5, 67), (3.5, .5, 69)], [(0, 2, 70), (2, 1, 72), (3, 1, 74)]],
+  v2=[[(0, 4, 65)], [(0, 4, 65)], [(0, 4, 64)], [(0, 4, 64)], [(0, 4, 64)], [(0, 4, 65)], [(0, 4, 64)], [(0, 3, 65), (3, 1, 64)]],
+  va=[[(0, 4, 60)], [(0, 4, 62)], [(0, 4, 60)], [(0, 4, 60)], [(0, 4, 60)], [(0, 4, 60)], [(0, 4, 60)], [(0, 4, 58)]],
+  vc=[[(0, 4, 57)], [(0, 4, 58)], [(0, 4, 57)], [(0, 4, 55)], [(0, 4, 55)], [(0, 4, 57)], [(0, 4, 55)], [(0, 2, 55), (2, 2, 50)]],
+  choir=[[(74, 69, 65, 50)], [(74, 70, 65, 46)], [(76, 72, 64, 45)], [(76, 70, 67, 48)], [(79, 72, 64, 52)], [(77, 72, 69, 53)], [(76, 72, 67, 45)], [(74, 70, 67, 43)]],
+  glass=[(0, 4, 81), (4, 2, 82), (6, 2, 77), (8, 4, 76), (12, 4, 79), (16, 3, 84), (19, 1, 82), (20, 4, 81), (24, 4, 79), (28, 3, 77), (31, 1, 79)])
 D = dict(root=[38, 39, 38, 34, 31, 34, 39, 33],
   chord=[[57, 62, 65, 69], [58, 63, 67, 70], [57, 62, 65, 69], [58, 62, 65, 70], [58, 62, 67, 70], [58, 62, 65, 69], [58, 63, 67, 70], [57, 61, 64, 67]],
   tune=[[(0, 1.5, 74), (1.5, .5, 77), (2, 2, 81)], [(0, 1.5, 79), (1.5, .5, 75), (2, 2, 70)], [(0, 1, 69), (1, 1, 74), (2, 1, 77), (3, 1, 76)], [(0, 3, 74), (3, 1, 70)],
@@ -42,7 +52,7 @@ D = dict(root=[38, 39, 38, 34, 31, 34, 39, 33],
   vc=[[(0, 4, 57)], [(0, 4, 58)], [(0, 4, 57)], [(0, 4, 58)], [(0, 4, 58)], [(0, 4, 57)], [(0, 4, 55)], [(0, 4, 57)]],
   choir=[[(69, 65, 62, 50)], [(70, 67, 63, 51)], [(69, 65, 62, 50)], [(70, 65, 62, 46)], [(70, 67, 62, 43)], [(69, 65, 62, 46)], [(70, 67, 63, 51)], [(69, 64, 61, 45)]],
   glass=[(0, 4, 81), (4, 4, 82), (8, 4, 81), (12, 4, 77), (16, 4, 79), (20, 4, 81), (24, 4, 82), (28, 2, 81), (30, 2, 79)])
-SECTIONS = dict(a=A, b=B, d=D)
+SECTIONS = dict(a=A, b=B, d=D, c=C_)
 # how each bar of a phrase is leaned on
 SWELL = [.80, .72, .86, .78, .84, .80, 1.0, .82]
 
@@ -54,7 +64,7 @@ def run_of(part, dyn, tr=0, early=0.0, slur=True, gap=.985):
     return o
 
 def section(name, S, r):
-    st = Stage(); out = {}; dark = name == 'd'; r = np.random.default_rng(r)
+    st = Stage(); out = {}; dark = name == 'd'; drive = S.get('drive', False); r = np.random.default_rng(r)
     # I. felt piano, one microphone: the tune, a low note under each half bar, the pedal changed with the harmony
     x = buf(N)
     for b, notes in enumerate(S['tune']):
@@ -67,6 +77,7 @@ def section(name, S, r):
     # II. the wooden voice: broken chords that lean three, three, two
     x = np.zeros((int(N * SR), 2), np.float32); G = [[(0, 0, .52), (1.5, 2, .40), (2, 1, .28), (3, 3, .42)], [(0, 1, .46), (1, 2, .26), (1.5, 0, .40), (3, 2, .42), (3.5, 1, .24)]]
     if dark: G = [[(0, 0, .60), (.5, 0, .26), (1.5, 1, .48), (2.5, 0, .28), (3, 2, .52)], [(0, 0, .58), (1.5, 2, .46), (2, 1, .28), (3, 0, .50), (3.5, 1, .30)]]
+    if drive: G = [[(0, 0, .56), (.5, 2, .26), (1.5, 1, .46), (2, 3, .28), (3, 2, .50), (3.5, 1, .26)], [(0, 1, .52), (1, 3, .30), (1.5, 0, .46), (2.5, 2, .28), (3, 1, .48)]]
     for b in range(BARS):
         for q, i, v in G[b % 2]:
             m = S['chord'][b][i] - (12 if dark and i < 2 else 0); y = buf(2.6); C.bar(y, len(y), SR, .01, m, v * (.9 + .2 * SWELL[b]), int(r.integers(1 << 20))); s = st.hear(y, (m - 60) * .10 + .2, 2.6, .9, .7); i0 = int((PRE + b * BAR + q * Q + r.normal(0, .006) - .01) * SR); e = min(len(x), i0 + len(s)); x[max(0, i0):e] += s[max(0, -i0):e - i0]
@@ -78,7 +89,7 @@ def section(name, S, r):
             y = bow(N, run_of(part, dyn * (1.12 if dark else 1), tr, .07), kind, int(r.integers(1 << 20)), att=.30 if not dark else .20, rel=.34, swell=.42, soft=1.0); u = (i + .5) / n; x += st.hear(y, x0 + (x1 - x0) * u, y0 + (y1 - y0) * ((i * .618) % 1)) * g / n ** .5
     out['strings'] = cut(x, 48, 'high')
     # the engine: cellos and a bass, short bows, the same three, three, two
-    x = buf(N); acc = [.95, .34, .42, .80, .34, .42, .78, .46]
+    x = buf(N); acc = [.95, .34, .42, .80, .34, .42, .78, .46] if not drive else [.98, .30, .62, .86, .30, .66, .90, .40]
     for i in range(4):
         notes = []
         for b in range(BARS):
@@ -143,11 +154,14 @@ def kit():
     return toc, np.concatenate(x)
 
 if __name__ == '__main__':
-    size = 0; meta = dict(beat=Q, bars=BARS, pre=PRE, head=HEAD, click=CLICK, sections={})
+    only = sys.argv[2] if len(sys.argv) > 2 else ''          # just these, and the rest of the score as it was
+    size = 0; meta = json.loads((OUT / 'score.json').read_text()) if only else dict(beat=Q, bars=BARS, pre=PRE, head=HEAD, click=CLICK, sections={})
     for k, (name, S) in enumerate(SECTIONS.items()):
+        if only and name not in only: continue
         parts = section(name, S, 1884 + k); meta['sections'][name] = dict(root=S['root'], chord=S['chord'])
         for p, x in parts.items():
             want, rate = PARTS[p]; x = x * db(want - loud(x)); np.save(f'{tempfile.gettempdir()}/flz-{name}-{p}.npy', x); size += write(f'{name}-{p}', x, rate, 5 if rate < 32000 else 4)
+    if only: (OUT / 'score.json').write_text(json.dumps(meta, separators=(',', ':'))); print(f'{size / 1e6:.2f} MB more in', OUT); sys.exit()
     toc, x = kit(); meta['kit'] = toc; size += write('kit', x, 32000); np.save(f'{tempfile.gettempdir()}/flz-kit.npy', x)
     ir = hall(); np.save(f'{tempfile.gettempdir()}/flz-hall.npy', ir); size += write('hall', ir[:int(2.9 * SR)] / np.abs(ir).max() * .9, 48000, 3)
     (OUT / 'score.json').write_text(json.dumps(meta, separators=(',', ':'))); print(f'{size / 1e6:.2f} MB in', OUT)

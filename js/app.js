@@ -32,7 +32,17 @@ export function feel(e, G) {
     case 'dead': case 'burst': knock([0, 1, 2, 3, 4, 5, 6].map((i) => ['heavy', 1 - i * 0.12, i * 110])); break;
     case 'roar': knock([0, 1, 2, 3, 4, 5, 6, 7].map((i) => ['soft', 1 - i * 0.09, i * 95])); break;
     case 'thread': knock([['light', 0.7], ['light', 0.85, 60], ['rigid', 0.7, 120]]); break;
-    case 'tool': knock([['good', 1]]); break;
+    case 'tool': case 'insight': case 'unhurt': knock([['good', 1]]); break;
+    case 'nought': if (e.k === 'come') { if (e.you) knock([['light', 0.5, e.at * 1000 - 60], ['light', 0.5, e.at * 1000 + 40]]); else knock([['soft', 0.9, e.at * 1000]]); } else if (e.k === 'hit') knock([['rigid', 0.6 + 0.13 * e.q]]); break;      // in Pointland you can go by touch alone
+    case 'rank': case 'across': case 'home': knock([['rigid', e.type === 'home' ? 0.3 : 0.7]], e.type === 'home' ? 60 : 0); break;
+    case 'step': knock([['heavy', 0.5]], 60); break;
+    case 'side': if (e.corner) knock([['rigid', 0.9], ['soft', 0.6, 50]]); break;
+    case 'perhaps': knock([['soft', 0.9], ['soft', 0.4, 120]]); break;
+    case 'clang': case 'stop': case 'amen': knock([['heavy', 1], ['rigid', 0.8, 45]]); break;
+    case 'flip': knock([0, 1, 2, 3, 4].map((i) => ['light', 0.4 + i * 0.12, i * 110])); break;
+    case 'crunch': knock([['heavy', 1], ['heavy', 0.8, 60], ['heavy', 0.6, 120]]); break;
+    case 'trumpet': knock([0, 1, 2, 3, 4, 5].map((i) => ['soft', 0.9 - i * 0.1, i * 130])); break;
+    case 'fall': case 'fell': knock([0, 1, 2, 3, 4].map((i) => ['heavy', 1 - i * 0.16, i * 90])); break;
     case 'mend': case 'clean': knock([['light', 0.8], ['light', 0.8, 110]]); break;
   }
 }

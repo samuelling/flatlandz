@@ -64,6 +64,27 @@ export class Fx {
       case 'skim':
         for (let i = 0; i < 3; i++) this.dab([p[0] + R1() * 1.2, p[1] + R1(), p[2] - 0.7], [R1() * 3 + G.P.v[0] * 0.3, R1() * 3 + G.P.v[1] * 0.3, 3 + 4 * r()], e.wet ? { s: 0.3 + 0.35 * r(), cell: 13, c: [0.93, 0.97, 0.98], life: 0.6, grav: 14 } : { s: 0.3 + 0.2 * r(), cell: 8, c: G.P.p[3] < -2 ? [0.95, 0.96, 1] : [0.46, 0.56, 0.18], life: 0.5, grav: 11 });
         break;
+      // ---------------------------------------------------------------- other worlds
+      case 'insight': this.flash = Math.max(this.flash, 0.55); this.mark(p[0], p[1], 2, 1, 1, 0.9, { grow: 58 }); this.mark(p[0], p[1], 1, 1, 1, 0.7, { grow: 34 }); this.light(p, [1, 0.86, 0.5], 14, 0.9); break;
+      case 'rank': this.mark(p[0], p[1], 1.4, 1, 1, 0.3, { grow: 9 }); break;
+      case 'refuse': case 'ting': this.mark(p[0], p[1], 0.4, 1, 0, 0.22, { grow: 5 }); this.dab(p, [R1() * 5, R1() * 5, 4 + R1() * 3], { s: 0.14, cell: 11, c: [1, 0.95, 0.85], g: 0.8, life: 0.25, grav: 10, st: 1.6 }); break;
+      case 'split': this.mark(p[0], p[1], 0.5, 1, 0, 0.35, { grow: 7 }); break;
+      case 'fell': this.shake = Math.max(this.shake, 0.8); this.flash = Math.max(this.flash, 0.3); break;
+      case 'step': { const near = Math.max(0, 1 - D / 46); this.shake = Math.max(this.shake, 0.42 * near); this.mark(p[0], p[1], 1.4, 1, 0, 0.5, { grow: 6 }); for (let i = 0; i < 7; i++) { const a = r() * TAU; this.dab([p[0] + Math.cos(a) * 1.3, p[1] + Math.sin(a) * 1.3, 0.3], [Math.cos(a) * 5, Math.sin(a) * 5, 2 + 3 * r()], { s: 0.4 + 0.5 * r(), cell: 13, c: [0.55, 0.50, 0.38], life: 0.6, grav: 9 }); } break; }
+      case 'stab': this.mark(p[0], p[1], 0.6, 5, 1, 0.4, { grow: 3 }); this.splash(p, [0, 0], 0.7, 4, [[0.46, 0.42, 0.48], [0.62, 0.2, 0.2]], false); break;
+      case 'across': this.mark(p[0], p[1], 1.2, 1, 1, 0.4, { grow: 12 }); if (e.n > 1) this.pop(p, e.n + ' turns saved'); break;
+      case 'pair': this.mark(p[0], p[1], e.out ? 3.2 : 0.4, 1, 1, 0.45, { grow: e.out ? -6 : 10 }); this.light(p, [1, 0.9, 0.6], 8, 0.3); break;
+      case 'side': if (e.corner) { this.mark(p[0], p[1], 1.6, 5, 1, 0.5, { grow: 7 }); this.splash(p, d, 1.6, 16, [[0.86, 0.74, 0.50], [0.98, 0.92, 0.72], [0.6, 0.4, 0.2]], true); this.shake = Math.max(this.shake, 0.35); } break;
+      case 'perhaps': this.mark(p[0], p[1], 1, 1, 1, 0.5, { grow: 9 }); this.pop(p, e.self ? 'not that one' : 'not you', { tone: 1 }); this.light(p, [0.7, 0.9, 1], 9, 0.4); break;
+      case 'fall': this.shake = 1; this.flash = 0.6; break;
+      case 'stop': this.flash = Math.max(this.flash, 0.35); break;
+      case 'unfold': this.flash = Math.max(this.flash, 0.25); break;
+      case 'undie': for (let i = 0; i < 9; i++) { const a = r() * TAU, z = R1() * 2, k = 2.4 + 2 * r(); this.dab([p[0] + Math.cos(a) * k, p[1] + Math.sin(a) * k, p[2] + z], [-Math.cos(a) * k * 4, -Math.sin(a) * k * 4, -z * 4], { s: 0.3 + 0.3 * r(), cell: pick([11, 14, 12]), c: pick(GORE), life: 0.24, grav: 0, drag: 0 }); } this.mark(p[0], p[1], 3.4, 1, 0, 0.26, { grow: -11 }); break;
+      case 'home': this.mark(p[0], p[1], 1.9, 1, 1, 0.16, { grow: -8 }); break;
+      case 'unhurt': this.flash = Math.max(this.flash, 0.4); this.mark(p[0], p[1], 9, 1, 1, 0.5, { grow: -15 }); this.pop(p, 'that did not happen', { big: true, tone: 1, life: 1.7 }); break;
+      case 'clang': this.shake = Math.max(this.shake, 0.4); break;
+      case 'crunch': this.shake = Math.max(this.shake, 1); this.flash = Math.max(this.flash, 0.3); if (e.n) { this.pop(p, e.n + ' inside', { big: true, life: 2.2 }); } break;
+      case 'crumble': for (let i = 0; i < 9; i++) this.dab(p, [R1() * 5, R1() * 5, R1() * 4 + 2], { s: 0.3 + 0.4 * r(), cell: pick([4, 5, 14]), c: pick([[0.62, 0.46, 0.24], [0.78, 0.60, 0.34], [0.45, 0.32, 0.18]]), life: 0.9, grav: 6, drag: 2 }); break;
       case 'dust':
         if (this.dustT > 0) break; this.dustT = 0.05;
         this.dab(p, [R1() * 3, R1() * 3, 4 * r() + 2], { s: 0.3, cell: 14, c: p[3] < -2 ? [0.94, 0.95, 1] : [0.55, 0.47, 0.32], life: 0.35, grav: 9 });
