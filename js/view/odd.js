@@ -9,11 +9,22 @@ import { pageView } from './painter.js';
 import { gon } from '../core.js';
 
 const LAWS = {};
-export function odd(G, what, ...rest) { const L = G.law && LAWS[G.law.kind]; if (L && L[what]) L[what](G.law, G, ...rest); }
+export function odd(G, what, ...rest) {
+  const L = G.law && LAWS[G.law.kind]; if (!L || !L[what]) return;
+  if (what === 'bodies') { const c = rest[0].cam.position, p = G.P.p; EYE[0] = c.x; EYE[1] = -c.z; EYE[2] = c.y; WAY[0] = p[0] - EYE[0]; WAY[1] = p[1] - EYE[1]; WAY[2] = p[2] - EYE[2]; WAY[3] = Math.max(1, WAY[0] ** 2 + WAY[1] ** 2 + WAY[2] ** 2); CLEAR.on = G.a[2] > 0.5; }
+  L[what](G.law, G, ...rest);
+}
+// whatever would stand between your eye and your own craft thins out of the way, as the trees do
+const EYE = [0, 0, 0], WAY = [0, 0, 1, 1], CLEAR = { on: false };
+function thin(a, b, r) {
+  if (!CLEAR.on) return 1; const x = (a[0] + b[0]) / 2 - EYE[0], y = (a[1] + b[1]) / 2 - EYE[1], z = (a[2] + b[2]) / 2 - EYE[2], t = clamp((x * WAY[0] + y * WAY[1] + z * WAY[2]) / WAY[3], 0, 0.9), d = Math.hypot(x - WAY[0] * t, y - WAY[1] * t, z - WAY[2] * t);
+  return smooth(r * 1.1 + 0.5, r * 1.1 + 3.2, d);
+}
 
 // a rod from a to b
 const _d = [0, 0, 0, 1];
 export function rod(S, a, b, r0, r1, n, o = {}) {
+  const k = thin(a, b, r0); if (k < 0.04) return; r0 *= k; r1 *= k;
   const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], l = Math.hypot(x, y, z) || 1e-3, w = 1 + z / l;
   if (w < 1e-3) { _d[0] = 1; _d[1] = _d[2] = _d[3] = 0; } else { const m = Math.hypot(-y / l, x / l, w); _d[0] = -y / l / m; _d[1] = x / l / m; _d[2] = 0; _d[3] = w / m; }
   S.add((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, r0, r0, l * 1.03, _d, o.flash || 0, o.phase || 0, o.style ?? 1, o.glow || 0, false, [n, r1 / r0, 0, 0]);

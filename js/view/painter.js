@@ -387,7 +387,7 @@ export class Painter {
         case 'shell': add('shell', x, y, h, f.q, f.R * f.sWall, 3, 0, 1.4, f.ping * 0.5, ph, gl); N(k * 0.5); break;
         case 'heart': N(k); break;
         case 'cube': add('cube', x, y, h, f.q, k / 1.2, 1 + 0.4 * f.tint, f.kin === 0 ? 1 : f.kin < 0 ? 3 : 0, f.kin === 1 ? 2.3 : 1.4, Math.max(fl, f.ping * 0.5), ph, gl); break;
-        case 'poly': if (k > 0.02) { const E = [f.n, 1, f.irr, f.seed]; out.push(['poly', x, y, h, f.q, k, f.data === 'mine' ? 1 : 0, 1.4, E]); this.body.prism.add(x, y, h, k, k, 0.42 + 0.1 * k, f.q, Math.max(fl, f.ping * 0.5), ph, (f.style || 1) + 0.4 * f.tint, gl, false, E); if (f.n < 24) N(k * 0.3); } break;
+        case 'poly': if (k > 0.02) { const E = [f.n, 1, f.irr, f.seed]; out.push(['poly', x, y, h, f.q, k, f.data === 'mine' ? 1 : 0, 1.4, E]); this.body.prism.add(x, y, h, k, k, 0.42 + 0.1 * k, f.q, Math.max(fl, f.ping * 0.5) * (f.n > 23 ? 0.5 : 1), ph, (f.style || 1) + 0.4 * f.tint, gl, false, E); if (f.n < 24) N(k * 0.3); } break;
         case 'knot': case 'limb': break;
         case 'gate': add('gyro', x, y, h, f.q, k / 0.66, 0, 1, 0.8, 0, ph, 0); break;
         case 'mantle': add('mantle', x, y, h, f.q, k, 1, 0, 1.2, f.ping * 0.12, ph, 0.7 + 0.3 * Math.sin(t * 2)); break;

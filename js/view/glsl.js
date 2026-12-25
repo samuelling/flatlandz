@@ -432,7 +432,7 @@ vec3 rank(float n, float rim) {
   if (n > 69.0) return vec3(0.46, 0.42, 0.48);                              // a trunk, or a tail
   if (n > 49.5 && n < 58.0) return mix(vec3(0.07, 0.07, 0.12), vec3(0.70, 0.76, 0.92), rim);      // the same man, on his way back
   vec3 a = n < 3.5 ? vec3(0.20, 0.30, 0.42) : n < 4.5 ? vec3(0.62, 0.42, 0.16) : n < 5.5 ? vec3(0.62, 0.17, 0.14) : n < 7.5 ? vec3(0.46, 0.10, 0.30) : n < 13.0 ? vec3(0.34, 0.12, 0.46) : vec3(0.86, 0.74, 0.50);
-  return mix(a, n < 13.0 ? vec3(0.97, 0.88, 0.68) : vec3(0.52, 0.30, 0.14), rim);
+  return mix(a, n < 13.0 ? vec3(0.74, 0.60, 0.38) : vec3(0.52, 0.30, 0.14), rim);
 }
 #endif
 `;
@@ -441,10 +441,13 @@ attribute vec4 aN, aC;
 attribute vec3 iP, iS; attribute vec4 iQ, iM;          // place, stretch, turn | flash, phase, style, glow
 uniform float uFlex;
 varying vec3 vW, vN, vL; varying vec4 vC, vM; varying float vA;
+#ifdef POLY
+varying float vCap;
+#endif
 void main() {
 #ifdef POLY
   vec3 n, q = facet(position, n), p = rotQ(q * iS, iQ) + iP;
-  vL = q; vC = vec4(rank(iE.x, aC.r), aC.g); vA = 1.0;
+  vL = q; vC = vec4(rank(iE.x, aC.r), aC.g); vA = 1.0; vCap = step(0.5, abs(aU.y));
 #else
   vec3 q = position, n = aN.xyz;
   q.z += uFlex * q.x * q.x;
@@ -457,6 +460,12 @@ void main() {
 export const BODY_F = FCOM + /* glsl */ `
 uniform float uIrid, uTrans, uGloss;
 varying vec3 vN, vL; varying vec4 vC, vM; varying float vA;
+#ifdef POLY
+varying float vCap;                                      // flat faces lie level, so a whole crowd would catch the sun at once
+#define GLOSS (uGloss * mix(1.0, 0.1, vCap))
+#else
+#define GLOSS uGloss
+#endif
 void main() {
   if (vW.y > uClipHi) discard;
 #ifdef PAGE
@@ -476,7 +485,7 @@ void main() {
   // creatures from elsewhere shift colour toward their edges
   vec3 ir = 0.5 + 0.5 * cos(6.283 * (vec3(0.0, 0.33, 0.62) + (1.0 - nv) * 0.85 + vM.y * 0.1 + b.g * 0.25));
   c = mix(c, ir * vec3(0.95, 0.65, 1.0), uIrid * pow(1.0 - nv, 1.6) * 0.62);
-  vec3 o = shade(c, N, vA, uTrans, uGloss, b, shadowAt(vW, N, b) * 0.8);
+  vec3 o = shade(c, N, vA, uTrans, GLOSS, b, shadowAt(vW, N, b) * 0.8);
   o += c * uSkyAmb * 0.35 * nv;                          // a fill light from behind you, so what faces you can be read
   float em = vC.a * vM.w;
   o = mix(o, vC.rgb * (1.15 + 0.45 * sin(uTime * 5.0 + vM.y * 6.0) * 0.4) + vec3(0.28, 0.14, 0.03), clamp(em, 0.0, 1.0));
